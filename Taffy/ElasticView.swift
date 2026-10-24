@@ -6,7 +6,19 @@ struct ElasticView: View {
     private static let hues: [Double] = [0.12, 0.45, 0.58, 0.75, 0.0, 0.9]
 
     var body: some View {
-        Canvas { context, _ in
+        Canvas { context, size in
+            let barTop = Double(Conductor.edgeTop)
+            let barBottom = Double(size.height - Conductor.edgeBottom)
+            if barBottom > barTop + 50 {
+                let track = Path(roundedRect: CGRect(x: 14, y: barTop, width: 6, height: barBottom - barTop), cornerRadius: 3)
+                context.fill(track, with: .color(Color.white.opacity(0.14)))
+                let level = conductor.octaveManual
+                if level > 0.01 {
+                    let h = (barBottom - barTop) * level
+                    let fill = Path(roundedRect: CGRect(x: 14, y: barBottom - h, width: 6, height: h), cornerRadius: 3)
+                    context.fill(fill, with: .color(Color.white.opacity(0.7)))
+                }
+            }
             let viz = conductor.viz
             guard viz.active else { return }
 

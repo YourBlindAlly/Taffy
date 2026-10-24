@@ -78,6 +78,8 @@ struct SettingsRows: View {
                           onIncrement: { conductor.changeDriftTime(1) }, onDecrement: { conductor.changeDriftTime(-1) })
             AdjustableRow(title: "Stretch distance", value: "\(conductor.reach)",
                           onIncrement: { conductor.changeReach(1) }, onDecrement: { conductor.changeReach(-1) })
+            AdjustableRow(title: "Inversion", value: conductor.inversionName,
+                          onIncrement: { conductor.changeInversion(1) }, onDecrement: { conductor.changeInversion(-1) })
         }
         Section {
             AdjustableRow(title: "Sound", value: conductor.sound.name,
@@ -106,6 +108,16 @@ struct SettingsRows: View {
                           onIncrement: { conductor.changeStretchWave(1) }, onDecrement: { conductor.changeStretchWave(-1) })
             AdjustableRow(title: "Stretch opens vowel", value: "\(conductor.stretchVowel)",
                           onIncrement: { conductor.changeStretchVowel(1) }, onDecrement: { conductor.changeStretchVowel(-1) })
+        }
+        Section {
+            AdjustableRow(title: "Octave notes", value: conductor.octVoicesName,
+                          onIncrement: { conductor.cycleOctVoices(1) }, onDecrement: { conductor.cycleOctVoices(-1) })
+            AdjustableRow(title: "Octave level", value: "\(conductor.octLevel)",
+                          onIncrement: { conductor.changeOctLevel(1) }, onDecrement: { conductor.changeOctLevel(-1) })
+            AdjustableRow(title: "Octave fades in with bloom", value: "\(conductor.octBloom)",
+                          onIncrement: { conductor.changeOctBloom(1) }, onDecrement: { conductor.changeOctBloom(-1) })
+            AdjustableRow(title: "Octave fades in with stretch", value: "\(conductor.octStretch)",
+                          onIncrement: { conductor.changeOctStretch(1) }, onDecrement: { conductor.changeOctStretch(-1) })
         }
         Section {
             Button("Reset chord to home") { conductor.resetHome() }

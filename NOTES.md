@@ -28,3 +28,8 @@ Hardware keyboard / Hable (handled in `SurfaceView.pressesBegan`): s or Escape s
 Second hand's circle, finger count picks starting chord, tap rhythm / arpeggio, MIDI in for root, MIDI out (MPE), more scales, drift mode.
 
 Bundle ID com.yourblindally.taffy. Ad Hoc via the shared bucket pipeline (see ios-signing-tools/README.md): repo secrets + APPLE_TEAM_ID variable needed.
+
+## Added 2026-10-24 (second session)
+Sounds (Classic, Warm pad, Choir, Glass), Wave morph (sine, triangle, saw, pulse) with Pulse width, Bloom, stereo Chorus, Release, Drift after release, four Stretch routings (brightness, detune, wave morph, vowel).
+Second finger flick up/down = inversion (-2..2, sticky, reset with r; Locked keeps the bass on the drone root). Keys i / k also invert.
+Left edge strip (40 pt): touch there and slide up/down = octave-up layer amount (absolute, top = full, selection haptic every 10%). Octave voices are eight-voice synth copies (+12) for the top note, top two, or all; the amount can also fade in with bloom or stretch (settings). Second-finger tap is reserved for rhythm (not built).

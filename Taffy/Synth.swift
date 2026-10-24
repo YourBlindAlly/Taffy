@@ -25,24 +25,25 @@ final class Synth {
 
     // 0 gate, 1 tension, 2 brightness, 3 master, 4 glide seconds, 5 jump request,
     // 6 sound, 7 bloom seconds, 8 chorus amount, 9 stretch brightens, 10 wave position 0-3,
-    // 11 pulse width, 12 release time constant, 13 stretch detune, 14 stretch wave morph, 15 stretch vowel
-    private let params = UnsafeMutablePointer<Float>.allocate(capacity: 16)
-    private let target = UnsafeMutablePointer<Float>.allocate(capacity: 4)
-    private let cur = UnsafeMutablePointer<Float>.allocate(capacity: 4)
-    private let lp1 = UnsafeMutablePointer<Float>.allocate(capacity: 4)
-    private let lp2 = UnsafeMutablePointer<Float>.allocate(capacity: 4)
-    private let ph1 = UnsafeMutablePointer<Double>.allocate(capacity: 4)
-    private let ph2 = UnsafeMutablePointer<Double>.allocate(capacity: 4)
-    private let ph3 = UnsafeMutablePointer<Double>.allocate(capacity: 4)
-    private let fs = UnsafeMutablePointer<Float>.allocate(capacity: 24)
-    private let envState = UnsafeMutablePointer<Float>.allocate(capacity: 4)   // 0 env, 1 bloom
+    // 11 pulse width, 12 release time constant, 13 stretch detune, 14 stretch wave morph, 15 stretch vowel,
+    // 16 octave manual, 17 octave from bloom, 18 octave from stretch, 19 octave voices (0 top, 1 top two, 2 all), 20 octave level
+    private let params = UnsafeMutablePointer<Float>.allocate(capacity: 24)
+    private let target = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+    private let cur = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+    private let lp1 = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+    private let lp2 = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+    private let ph1 = UnsafeMutablePointer<Double>.allocate(capacity: 8)
+    private let ph2 = UnsafeMutablePointer<Double>.allocate(capacity: 8)
+    private let ph3 = UnsafeMutablePointer<Double>.allocate(capacity: 8)
+    private let fs = UnsafeMutablePointer<Float>.allocate(capacity: 48)
+    private let envState = UnsafeMutablePointer<Float>.allocate(capacity: 4)   // 0 env, 1 bloom, 2 octave level
     private let lfo = UnsafeMutablePointer<Double>.allocate(capacity: 4)       // 0 slow, 1 vibrato, 2 chorus
     private let noise = UnsafeMutablePointer<UInt32>.allocate(capacity: 1)
     private let delay = UnsafeMutablePointer<Float>.allocate(capacity: chorusSize)
     private let delayW = UnsafeMutablePointer<Int>.allocate(capacity: 1)
 
     init() {
-        params.initialize(repeating: 0, count: 16)
+        params.initialize(repeating: 0, count: 24)
         params[2] = 0.5
         params[3] = 0.7
         params[4] = 0.05
@@ -55,14 +56,15 @@ final class Synth {
         params[13] = 1.0
         params[14] = 0
         params[15] = 0
-        target.initialize(repeating: 60, count: 4)
-        cur.initialize(repeating: 60, count: 4)
-        lp1.initialize(repeating: 0, count: 4)
-        lp2.initialize(repeating: 0, count: 4)
-        ph1.initialize(repeating: 0, count: 4)
-        ph2.initialize(repeating: 0.37, count: 4)
-        ph3.initialize(repeating: 0.11, count: 4)
-        fs.initialize(repeating: 0, count: 24)
+        params[20] = 0.6
+        target.initialize(repeating: 60, count: 8)
+        cur.initialize(repeating: 60, count: 8)
+        lp1.initialize(repeating: 0, count: 8)
+        lp2.initialize(repeating: 0, count: 8)
+        ph1.initialize(repeating: 0, count: 8)
+        ph2.initialize(repeating: 0.37, count: 8)
+        ph3.initialize(repeating: 0.11, count: 8)
+        fs.initialize(repeating: 0, count: 48)
         envState.initialize(repeating: 0, count: 4)
         lfo.initialize(repeating: 0, count: 4)
         noise.initialize(to: 12345)
@@ -125,10 +127,18 @@ final class Synth {
     func setDetuneAmount(_ a: Double) { params[13] = Float(max(0, min(1, a))) }
     func setMorphAmount(_ a: Double) { params[14] = Float(max(0, min(1, a))) }
     func setVowelAmount(_ a: Double) { params[15] = Float(max(0, min(1, a))) }
+    func setOctaveManual(_ a: Double) { params[16] = Float(max(0, min(1, a))) }
+    func setOctaveBloom(_ a: Double) { params[17] = Float(max(0, min(1, a))) }
+    func setOctaveStretch(_ a: Double) { params[18] = Float(max(0, min(1, a))) }
+    func setOctaveVoices(_ m: Int) { params[19] = Float(m) }
+    func setOctaveLevel(_ a: Double) { params[20] = Float(max(0, min(1, a))) }
 
     /// Absolute MIDI note numbers for the four voices. jump moves straight there if the pad is silent.
     func setNotes(_ notes: [Double], jump: Bool) {
-        for i in 0..<4 where i < notes.count { target[i] = Float(notes[i]) }
+        for i in 0..<4 where i < notes.count {
+            target[i] = Float(notes[i])
+            target[i + 4] = Float(notes[i]) + 12
+        }
         if jump { params[5] = 1 }
     }
 
@@ -173,6 +183,11 @@ final class Synth {
             let releaseTc: Float = params[12]
             let detAmt: Float = params[13]
             let vowelAmt: Float = params[15]
+            let octManual: Float = params[16]
+            let octBloomAmt: Float = params[17]
+            let octStretchAmt: Float = params[18]
+            let octMask: Int = Int(params[19])
+            let octLevel: Float = params[20]
             let w0: Float = max(0, 1 - abs(wavePos - 0))
             let w1: Float = max(0, 1 - abs(wavePos - 1))
             let w2: Float = max(0, 1 - abs(wavePos - 2))
@@ -186,7 +201,7 @@ final class Synth {
             if params[5] > 0.5 {
                 params[5] = 0
                 if envState[0] < 0.02 {
-                    for v in 0..<4 { cur[v] = target[v] }
+                    for v in 0..<8 { cur[v] = target[v] }
                 }
             }
 
@@ -224,6 +239,7 @@ final class Synth {
             let baseCutT: Float = baseCut + rangeCut * bright
             var env: Float = envState[0]
             var bloom: Float = envState[1]
+            var octSmooth: Float = envState[2]
             var rng: UInt32 = noise[0]
             var w: Int = delayW[0]
             let mask: Int = chorusSize - 1
@@ -257,8 +273,21 @@ final class Synth {
                 let f3: Float = 2 * sinf(Float.pi * (2240 + 660 * open) / srF)
 
                 var mix: Float = 0
-                for v in 0..<4 {
+                let octBloom: Float = octBloomAmt * bloom
+                let octStretch: Float = octStretchAmt * tensionRaw
+                let octEff: Float = max(octManual, max(octBloom, octStretch)) * octLevel
+                octSmooth += (octEff - octSmooth) * 0.0015
+                let voiceCount: Int = octSmooth > 0.002 ? 8 : 4
+                for v in 0..<8 {
                     cur[v] += (target[v] - cur[v]) * slew
+                    if v >= voiceCount { continue }
+                    var inclusion: Float = 1
+                    if v >= 4 {
+                        let vi: Int = v - 4
+                        let included: Bool = octMask == 2 || (octMask == 1 && vi >= 2) || (octMask == 0 && vi == 3)
+                        if !included { continue }
+                        inclusion = octSmooth * 0.7
+                    }
                     let semis: Float = (cur[v] - 69) / 12
                     var freq: Double = Double(440 * exp2f(semis))
                     if sound == 2 {
@@ -270,7 +299,9 @@ final class Synth {
                     if ph1[v] >= 1 { ph1[v] -= 1 }
                     ph2[v] += inc2
                     if ph2[v] >= 1 { ph2[v] -= 1 }
-                    let level: Float = v == 0 ? 1.0 : (v == 3 ? 0.7 : 0.85)
+                    let vm: Int = v % 4
+                    let baseLevel: Float = vm == 0 ? 1.0 : (vm == 3 ? 0.7 : 0.85)
+                    let level: Float = baseLevel * inclusion
 
                     if sound == 2 {
                         let s1: Float = osc(ph1[v], inc1, pulseW, w0, w1, w2, w3)
@@ -362,6 +393,7 @@ final class Synth {
             }
             envState[0] = env
             envState[1] = bloom
+            envState[2] = octSmooth
             noise[0] = rng
             delayW[0] = w
         }

@@ -1,1 +1,1 @@
-New in Settings: a Wave control (sine, triangle, saw, pulse and the blends between), Pulse width, a Release time, and four Stretch settings that choose what stretching changes: brightness, detune, wave shape and the choir vowel.
+Second finger flick up or down inverts the chord. Slide a finger up and down the left edge of the screen to bring in an octave-up layer; Settings has which notes get it and whether bloom or stretch fades it in too.

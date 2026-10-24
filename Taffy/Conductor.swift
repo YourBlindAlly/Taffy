@@ -29,7 +29,17 @@ final class Conductor: ObservableObject {
     @Published var stretchVowel: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var driftTime: Int = 5 { didSet { save() } }
     @Published var reach: Int = 5 { didSet { save() } }
+    @Published var octVoices: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var octLevel: Int = 6 { didSet { applyAudioSettings(); save() } }
+    @Published var octBloom: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var octStretch: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var octaveManual = 0.0
+    @Published var inversion = 0
     @Published var viz = Viz()
+
+    static let edgeWidth: CGFloat = 40
+    static let edgeTop: CGFloat = 80
+    static let edgeBottom: CGFloat = 110
 
     var onShowSettings: (() -> Void)?
 
@@ -51,6 +61,11 @@ final class Conductor: ObservableObject {
     private var curFinger = CGPoint.zero
     private var lastBucket = 0
     private var lastPitches: [Int] = []
+    private var lastRaw: [Double] = [0, 4, 7, 12]
+    private let flickTick = UIImpactFeedbackGenerator(style: .medium)
+    private let rootTick = UIImpactFeedbackGenerator(style: .heavy)
+    private let edgeTick = UISelectionFeedbackGenerator()
+    private var edgeStep = 0
 
     // Drift state
     private var driftTimer: Timer?
@@ -81,6 +96,10 @@ final class Conductor: ObservableObject {
         stretchDetune = number("stretchDetune", 10, 0, 10)
         stretchWave = number("stretchWave", 0, 0, 10)
         stretchVowel = number("stretchVowel", 0, 0, 10)
+        octVoices = number("octVoices", 0, 0, 2)
+        octLevel = number("octLevel", 6, 1, 10)
+        octBloom = number("octBloom", 0, 0, 10)
+        octStretch = number("octStretch", 0, 0, 10)
         driftTime = number("driftTime", 5, 1, 10)
         reach = number("reach", 5, 1, 10)
         homeMinor = scale.tonicIsMinor
@@ -105,6 +124,10 @@ final class Conductor: ObservableObject {
         d.set(stretchDetune, forKey: "stretchDetune")
         d.set(stretchWave, forKey: "stretchWave")
         d.set(stretchVowel, forKey: "stretchVowel")
+        d.set(octVoices, forKey: "octVoices")
+        d.set(octLevel, forKey: "octLevel")
+        d.set(octBloom, forKey: "octBloom")
+        d.set(octStretch, forKey: "octStretch")
         d.set(driftTime, forKey: "driftTime")
         d.set(reach, forKey: "reach")
     }
@@ -123,6 +146,11 @@ final class Conductor: ObservableObject {
         synth.setDetuneAmount(Double(stretchDetune) / 10.0)
         synth.setMorphAmount(Double(stretchWave) / 10.0)
         synth.setVowelAmount(Double(stretchVowel) / 10.0)
+        synth.setOctaveVoices(octVoices)
+        synth.setOctaveLevel(Double(octLevel) / 10.0)
+        synth.setOctaveBloom(Double(octBloom) / 10.0)
+        synth.setOctaveStretch(Double(octStretch) / 10.0)
+        synth.setOctaveManual(octaveManual)
     }
 
     var waveName: String {
@@ -145,6 +173,7 @@ final class Conductor: ObservableObject {
     // MARK: Home chord
 
     func resetHome() {
+        inversion = 0
         lockedBase = Harmony.lockedHome
         homeMinor = scale.tonicIsMinor
         refreshIdleChord()
@@ -181,13 +210,30 @@ final class Conductor: ObservableObject {
         }
     }
 
+    /// Inversion: raise the lowest notes an octave (positive) or lower the highest (negative).
+    /// In Locked mode the bass stays on the drone root and only the upper voices turn over.
+    private func voiced(_ raw: [Double]) -> [Double] {
+        if inversion == 0 { return raw }
+        var out = raw
+        var idx: [Int] = mode == .locked ? [1, 2, 3] : [0, 1, 2, 3]
+        idx.sort { raw[$0] < raw[$1] }
+        if inversion > 0 {
+            for j in 0..<min(inversion, idx.count) { out[idx[j]] += 12 }
+        } else {
+            for j in 0..<min(-inversion, idx.count) { out[idx[idx.count - 1 - j]] -= 12 }
+        }
+        return out
+    }
+
     private func pitchesFor(offsets: [Double]) -> [Int] {
-        return offsets.map { Int((rootMidi + $0).rounded()) }
+        return voiced(offsets).map { Int((rootMidi + $0).rounded()) }
     }
 
     private func push(offsets: [Double], jump: Bool) {
-        synth.setNotes(offsets.map { rootMidi + $0 }, jump: jump)
-        lastPitches = pitchesFor(offsets: offsets)
+        lastRaw = offsets
+        let v = voiced(offsets)
+        synth.setNotes(v.map { rootMidi + $0 }, jump: jump)
+        lastPitches = v.map { Int((rootMidi + $0).rounded()) }
     }
 
     // MARK: Touch
@@ -276,6 +322,52 @@ final class Conductor: ObservableObject {
         }
     }
 
+    // MARK: Second finger and left edge
+
+    func flick(up: Bool) {
+        let next = min(2, max(-2, inversion + (up ? 1 : -1)))
+        if next == inversion { return }
+        inversion = next
+        if inversion == 0 { rootTick.impactOccurred() } else { flickTick.impactOccurred() }
+        if active || driftTimer != nil {
+            push(offsets: lastRaw, jump: false)
+        } else {
+            refreshIdleChord()
+        }
+    }
+
+    func edgeBegan(y: CGFloat, height: CGFloat) {
+        edgeTick.prepare()
+        edgeMoved(y: y, height: height)
+    }
+
+    func edgeMoved(y: CGFloat, height: CGFloat) {
+        let lo = Conductor.edgeTop
+        let hi = max(lo + 50, height - Conductor.edgeBottom)
+        let amount = min(1.0, max(0.0, Double((hi - y) / (hi - lo))))
+        octaveManual = amount
+        synth.setOctaveManual(amount)
+        let step = Int((amount * 10).rounded())
+        if step != edgeStep {
+            edgeStep = step
+            edgeTick.selectionChanged()
+        }
+    }
+
+    var inversionName: String {
+        switch inversion {
+        case 1: return "First inversion"
+        case 2: return "Second inversion"
+        case -1: return "Top note down an octave"
+        case -2: return "Top two notes down an octave"
+        default: return "Root position"
+        }
+    }
+
+    func changeInversion(_ d: Int) {
+        flick(up: d > 0)
+    }
+
     // MARK: Drift
 
     private func startDrift() {
@@ -336,6 +428,18 @@ final class Conductor: ObservableObject {
     func changeStretchDetune(_ d: Int) { stretchDetune = min(10, max(0, stretchDetune + d)) }
     func changeStretchWave(_ d: Int) { stretchWave = min(10, max(0, stretchWave + d)) }
     func changeStretchVowel(_ d: Int) { stretchVowel = min(10, max(0, stretchVowel + d)) }
+    func cycleOctVoices(_ d: Int) { octVoices = ((octVoices + d) % 3 + 3) % 3 }
+    func changeOctLevel(_ d: Int) { octLevel = min(10, max(1, octLevel + d)) }
+    func changeOctBloom(_ d: Int) { octBloom = min(10, max(0, octBloom + d)) }
+    func changeOctStretch(_ d: Int) { octStretch = min(10, max(0, octStretch + d)) }
+    var octVoicesName: String {
+        switch octVoices {
+        case 1: return "Top two notes"
+        case 2: return "All notes"
+        default: return "Top note"
+        }
+    }
+
     func changeDriftTime(_ d: Int) { driftTime = min(10, max(1, driftTime + d)) }
     func changeReach(_ d: Int) { reach = min(10, max(1, reach + d)) }
 
@@ -385,6 +489,12 @@ final class Conductor: ObservableObject {
             speak("Home")
         case "c":
             speak(chordDescription())
+        case "i":
+            flick(up: true)
+            speak(inversionName)
+        case "k":
+            flick(up: false)
+            speak(inversionName)
         case "=":
             changeVolume(1)
             speak("Volume \(volume)")

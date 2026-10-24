@@ -3,7 +3,12 @@ import UIKit
 
 final class SurfaceView: UIView {
     var conductor: Conductor?
-    private var tracked: UITouch?
+    private var chordTouch: UITouch?
+    private var edgeTouch: UITouch?
+    private var flickTouch: UITouch?
+    private var flickStart = CGPoint.zero
+    private var flickTime: TimeInterval = 0
+    private var flickFired = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -30,26 +35,60 @@ final class SurfaceView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard tracked == nil, let t = touches.first else { return }
-        tracked = t
-        conductor?.touchBegan(at: t.location(in: self), size: bounds.size)
+        for t in touches {
+            let p = t.location(in: self)
+            if p.x < Conductor.edgeWidth && edgeTouch == nil {
+                edgeTouch = t
+                conductor?.edgeBegan(y: p.y, height: bounds.height)
+            } else if chordTouch == nil {
+                chordTouch = t
+                conductor?.touchBegan(at: p, size: bounds.size)
+            } else if flickTouch == nil {
+                flickTouch = t
+                flickStart = p
+                flickTime = t.timestamp
+                flickFired = false
+            }
+        }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let t = tracked, touches.contains(t) else { return }
-        conductor?.touchMoved(to: t.location(in: self))
+        for t in touches {
+            let p = t.location(in: self)
+            if t === chordTouch {
+                conductor?.touchMoved(to: p)
+            } else if t === edgeTouch {
+                conductor?.edgeMoved(y: p.y, height: bounds.height)
+            } else if t === flickTouch && !flickFired {
+                let dx = p.x - flickStart.x
+                let dy = p.y - flickStart.y
+                if abs(dy) > 36 && abs(dy) > abs(dx) * 1.2 {
+                    flickFired = true
+                    conductor?.flick(up: dy < 0)
+                }
+            }
+        }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let t = tracked, touches.contains(t) else { return }
-        tracked = nil
-        conductor?.touchEnded()
+        finish(touches)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let t = tracked, touches.contains(t) else { return }
-        tracked = nil
-        conductor?.touchEnded()
+        finish(touches)
+    }
+
+    private func finish(_ touches: Set<UITouch>) {
+        for t in touches {
+            if t === chordTouch {
+                chordTouch = nil
+                conductor?.touchEnded()
+            } else if t === edgeTouch {
+                edgeTouch = nil
+            } else if t === flickTouch {
+                flickTouch = nil
+            }
+        }
     }
 
     /// VoiceOver two-finger scrub: open the settings.
