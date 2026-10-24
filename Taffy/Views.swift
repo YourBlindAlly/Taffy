@@ -22,6 +22,7 @@ struct RootView: View {
             PlayView(onBack: { playing = false })
         } else {
             StartView(onPlay: {
+                conductor.setAudition(false)
                 conductor.startAudio()
                 playing = true
             })
@@ -107,25 +108,31 @@ struct SettingsRows: View {
             AdjustableRow(title: "Volume", value: "\(conductor.volume)",
                           onIncrement: { conductor.changeVolume(1) }, onDecrement: { conductor.changeVolume(-1) })
         }
-        Section {
-            AdjustableRow(title: "Stretch brightens", value: "\(conductor.tensionBright)",
-                          onIncrement: { conductor.changeTensionBright(1) }, onDecrement: { conductor.changeTensionBright(-1) })
-            AdjustableRow(title: "Stretch widens detune", value: "\(conductor.stretchDetune)",
-                          onIncrement: { conductor.changeStretchDetune(1) }, onDecrement: { conductor.changeStretchDetune(-1) })
-            AdjustableRow(title: "Stretch morphs wave", value: "\(conductor.stretchWave)",
-                          onIncrement: { conductor.changeStretchWave(1) }, onDecrement: { conductor.changeStretchWave(-1) })
-            AdjustableRow(title: "Stretch opens vowel", value: "\(conductor.stretchVowel)",
-                          onIncrement: { conductor.changeStretchVowel(1) }, onDecrement: { conductor.changeStretchVowel(-1) })
+        Section(header: Text("Modulation")) {
+            AdjustableRow(title: "Audition chord", value: conductor.audition ? "On" : "Off",
+                          onIncrement: { conductor.setAudition(true) }, onDecrement: { conductor.setAudition(false) })
+            AdjustableRow(title: "Audition stretch", value: "\(conductor.auditionStretch)",
+                          onIncrement: { conductor.changeAuditionStretch(1) }, onDecrement: { conductor.changeAuditionStretch(-1) })
+            AdjustableRow(title: "Audition press", value: "\(conductor.auditionPress)",
+                          onIncrement: { conductor.changeAuditionPress(1) }, onDecrement: { conductor.changeAuditionPress(-1) })
+            ModulationGrid()
+                .frame(height: ModGridView.totalHeight)
+            AdjustableRow(title: "Sweep speed", value: "\(conductor.sweepSpeed)",
+                          onIncrement: { conductor.changeSweepSpeed(1) }, onDecrement: { conductor.changeSweepSpeed(-1) })
+            HStack {
+                Text("Active routings")
+                Spacer()
+                Text(conductor.modSummary).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+            }
+            .accessibilityElement(children: .combine)
+            Button("Modulation: factory settings") { conductor.factoryMods() }
+            Button("Modulation: all off") { conductor.clearMods() }
         }
         Section {
             AdjustableRow(title: "Octave notes", value: conductor.octVoicesName,
                           onIncrement: { conductor.cycleOctVoices(1) }, onDecrement: { conductor.cycleOctVoices(-1) })
             AdjustableRow(title: "Octave level", value: "\(conductor.octLevel)",
                           onIncrement: { conductor.changeOctLevel(1) }, onDecrement: { conductor.changeOctLevel(-1) })
-            AdjustableRow(title: "Octave fades in with bloom", value: "\(conductor.octBloom)",
-                          onIncrement: { conductor.changeOctBloom(1) }, onDecrement: { conductor.changeOctBloom(-1) })
-            AdjustableRow(title: "Octave fades in with stretch", value: "\(conductor.octStretch)",
-                          onIncrement: { conductor.changeOctStretch(1) }, onDecrement: { conductor.changeOctStretch(-1) })
         }
         Section {
             Button("Reset chord to home") { conductor.resetHome() }
@@ -154,6 +161,7 @@ struct StartView: View {
 
 struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var conductor: Conductor
 
     var body: some View {
         NavigationView {
@@ -161,6 +169,7 @@ struct SettingsSheet: View {
                 SettingsRows()
             }
             .navigationTitle("Settings")
+            .onDisappear { conductor.setAudition(false) }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

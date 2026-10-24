@@ -42,7 +42,7 @@ final class SurfaceView: UIView {
                 conductor?.edgeBegan(y: p.y, height: bounds.height)
             } else if chordTouch == nil {
                 chordTouch = t
-                conductor?.touchBegan(at: p, size: bounds.size)
+                conductor?.touchBegan(at: p, size: bounds.size, radius: Double(t.majorRadius))
             } else if flickTouch == nil {
                 flickTouch = t
                 flickStart = p
@@ -56,7 +56,7 @@ final class SurfaceView: UIView {
         for t in touches {
             let p = t.location(in: self)
             if t === chordTouch {
-                conductor?.touchMoved(to: p)
+                conductor?.touchMoved(to: p, radius: Double(t.majorRadius))
             } else if t === edgeTouch {
                 conductor?.edgeMoved(y: p.y, height: bounds.height)
             } else if t === flickTouch && !flickFired {

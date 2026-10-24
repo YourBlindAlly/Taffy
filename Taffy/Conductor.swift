@@ -20,27 +20,39 @@ final class Conductor: ObservableObject {
     @Published var brightness: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var bloom: Int = 3 { didSet { applyAudioSettings(); save() } }
     @Published var chorus: Int = 4 { didSet { applyAudioSettings(); save() } }
-    @Published var tensionBright: Int = 10 { didSet { applyAudioSettings(); save() } }
     @Published var wave: Int = 8 { didSet { applyAudioSettings(); save() } }
     @Published var pulseWidth: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var release: Int = 7 { didSet { applyAudioSettings(); save() } }
-    @Published var stretchDetune: Int = 10 { didSet { applyAudioSettings(); save() } }
-    @Published var stretchWave: Int = 0 { didSet { applyAudioSettings(); save() } }
-    @Published var stretchVowel: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var driftTime: Int = 5 { didSet { save() } }
     @Published var reach: Int = 5 { didSet { save() } }
     @Published var octVoices: Int = 1 { didSet { applyAudioSettings(); save() } }
     @Published var octLevel: Int = 8 { didSet { applyAudioSettings(); save() } }
-    @Published var octBloom: Int = 0 { didSet { applyAudioSettings(); save() } }
-    @Published var octStretch: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var choirVowels: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var spread: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var monoOut: Bool = false { didSet { applyAudioSettings(); save() } }
+    @Published var mod: [Int] = Conductor.factoryMod { didSet { applyAudioSettings(); save() } }
+    @Published var sweepSpeed: Int = 4 { didSet { applyAudioSettings(); save() } }
+    @Published var audition = false
+    @Published var auditionStretch = 0
+    @Published var auditionPress = 0
     @Published var octaveManual = 0.0
     @Published var inversion = 0
     @Published var viz = Viz()
 
     static let edgeWidth: CGFloat = 56
+
+    static let destNames = ["brightness", "wave shape", "pulse width", "detune", "choir vowel", "octave layer", "chorus"]
+    static let srcNames = ["bloom", "stretch", "press", "slow sweep"]
+    /// Index destination * 4 + source. Bloom and stretch brightening and stretch detune match the older fixed behaviour.
+    static var factoryMod: [Int] {
+        var m = [Int](repeating: 0, count: 28)
+        m[0 * 4 + 0] = 10
+        m[0 * 4 + 1] = 10
+        m[0 * 4 + 3] = 2
+        m[3 * 4 + 1] = 10
+        m[4 * 4 + 0] = 10
+        return m
+    }
     static let edgeTop: CGFloat = 80
     static let edgeBottom: CGFloat = 110
 
@@ -63,6 +75,9 @@ final class Conductor: ObservableObject {
     private var curT = 0.0
     private var curFinger = CGPoint.zero
     private var lastBucket = 0
+    private var radiusBase = 10.0
+    private var radiusEMA = 10.0
+    private var radiusSamples = 0
     private var lastPitches: [Int] = []
     private var lastRaw: [Double] = [0, 4, 7, 12]
     private let flickTick = UIImpactFeedbackGenerator(style: .medium)
@@ -93,13 +108,9 @@ final class Conductor: ObservableObject {
         brightness = number("brightness", 5, 1, 10)
         bloom = number("bloom", 3, 0, 10)
         chorus = number("chorus", 4, 0, 10)
-        tensionBright = number("tensionBright", 10, 0, 10)
         wave = number("wave", 8, 0, 12)
         pulseWidth = number("pulseWidth", 5, 1, 9)
         release = number("release", 7, 0, 10)
-        stretchDetune = number("stretchDetune", 10, 0, 10)
-        stretchWave = number("stretchWave", 0, 0, 10)
-        stretchVowel = number("stretchVowel", 0, 0, 10)
         octVoices = number("octVoices", 1, 0, 2)
         choirVowels = number("choirVowels", 0, 0, 3)
         spread = number("spread", 5, 0, 10)
@@ -110,10 +121,21 @@ final class Conductor: ObservableObject {
             octLevel = 8
             d.set(true, forKey: "octDefaultsV2")
         }
-        octBloom = number("octBloom", 0, 0, 10)
-        octStretch = number("octStretch", 0, 0, 10)
         driftTime = number("driftTime", 5, 1, 10)
         reach = number("reach", 5, 1, 10)
+        sweepSpeed = number("sweepSpeed", 4, 1, 10)
+        if let saved = d.array(forKey: "modMatrix") as? [Int], saved.count == 28 {
+            mod = saved
+        } else {
+            var m = Conductor.factoryMod
+            m[0 * 4 + 1] = number("tensionBright", 10, 0, 10)
+            m[3 * 4 + 1] = number("stretchDetune", 10, 0, 10)
+            m[1 * 4 + 1] = number("stretchWave", 0, 0, 10)
+            m[4 * 4 + 1] = number("stretchVowel", 0, 0, 10)
+            m[5 * 4 + 0] = number("octBloom", 0, 0, 10)
+            m[5 * 4 + 1] = number("octStretch", 0, 0, 10)
+            mod = m
+        }
         homeMinor = scale.tonicIsMinor
         applyAudioSettings()
     }
@@ -129,20 +151,16 @@ final class Conductor: ObservableObject {
         d.set(brightness, forKey: "brightness")
         d.set(bloom, forKey: "bloom")
         d.set(chorus, forKey: "chorus")
-        d.set(tensionBright, forKey: "tensionBright")
         d.set(wave, forKey: "wave")
         d.set(pulseWidth, forKey: "pulseWidth")
         d.set(release, forKey: "release")
-        d.set(stretchDetune, forKey: "stretchDetune")
-        d.set(stretchWave, forKey: "stretchWave")
-        d.set(stretchVowel, forKey: "stretchVowel")
         d.set(octVoices, forKey: "octVoices")
+        d.set(mod, forKey: "modMatrix")
+        d.set(sweepSpeed, forKey: "sweepSpeed")
         d.set(choirVowels, forKey: "choirVowels")
         d.set(spread, forKey: "spread")
         d.set(monoOut ? 1 : 0, forKey: "monoOut")
         d.set(octLevel, forKey: "octLevel")
-        d.set(octBloom, forKey: "octBloom")
-        d.set(octStretch, forKey: "octStretch")
         d.set(driftTime, forKey: "driftTime")
         d.set(reach, forKey: "reach")
     }
@@ -154,18 +172,14 @@ final class Conductor: ObservableObject {
         synth.setSound(sound.rawValue)
         synth.setBloom(Double(bloom) * 0.4)
         synth.setChorus(Double(chorus) / 10.0)
-        synth.setTensionAmount(Double(tensionBright) / 10.0)
         synth.setWave(Double(wave) / 4.0)
         synth.setPulseWidth(Double(pulseWidth) / 10.0)
         synth.setReleaseTime(0.03 * pow(1.55, Double(release)))
-        synth.setDetuneAmount(Double(stretchDetune) / 10.0)
-        synth.setMorphAmount(Double(stretchWave) / 10.0)
-        synth.setVowelAmount(Double(stretchVowel) / 10.0)
         synth.setOctaveVoices(octVoices)
         synth.setOctaveLevel(Double(octLevel) / 10.0)
-        synth.setOctaveBloom(Double(octBloom) / 10.0)
-        synth.setOctaveStretch(Double(octStretch) / 10.0)
         synth.setOctaveManual(octaveManual)
+        synth.setModulation(mod)
+        synth.setSweepHz(0.04 * pow(1.42, Double(sweepSpeed)))
         synth.setChoirVowels(choirVowels)
         synth.setSpread(Double(spread) / 10.0)
         synth.setMono(monoOut)
@@ -256,8 +270,22 @@ final class Conductor: ObservableObject {
 
     // MARK: Touch
 
-    func touchBegan(at p: CGPoint, size: CGSize) {
+    private func updatePress(_ r: Double) {
+        radiusEMA += (r - radiusEMA) * 0.25
+        if radiusSamples < 6 {
+            radiusBase = (radiusBase * Double(radiusSamples) + r) / Double(radiusSamples + 1)
+            radiusSamples += 1
+        }
+        let rel = (radiusEMA - radiusBase) / max(1.0, radiusBase * 0.5)
+        synth.setPress(min(1.0, max(0.0, rel)))
+    }
+
+    func touchBegan(at p: CGPoint, size: CGSize, radius: Double) {
         stopDrift()
+        radiusBase = max(1.0, radius)
+        radiusEMA = radiusBase
+        radiusSamples = 1
+        synth.setPress(0)
         active = true
         center = p
         curFinger = p
@@ -275,8 +303,9 @@ final class Conductor: ObservableObject {
         viz = Viz(active: true, center: p, finger: p, sector: 0, tension: 0)
     }
 
-    func touchMoved(to p: CGPoint) {
+    func touchMoved(to p: CGPoint, radius: Double) {
         guard active else { return }
+        updatePress(radius)
         curFinger = p
         let dx = Double(p.x - center.x)
         let dy = Double(p.y - center.y)
@@ -314,6 +343,7 @@ final class Conductor: ObservableObject {
     func touchEnded() {
         guard active else { return }
         active = false
+        synth.setPress(0)
         if behavior == .drift && curT > 0.5 {
             startDrift()
             return
@@ -440,17 +470,11 @@ final class Conductor: ObservableObject {
     func changeBrightness(_ d: Int) { brightness = min(10, max(1, brightness + d)) }
     func changeBloom(_ d: Int) { bloom = min(10, max(0, bloom + d)) }
     func changeChorus(_ d: Int) { chorus = min(10, max(0, chorus + d)) }
-    func changeTensionBright(_ d: Int) { tensionBright = min(10, max(0, tensionBright + d)) }
     func changeWave(_ d: Int) { wave = min(12, max(0, wave + d)) }
     func changePulseWidth(_ d: Int) { pulseWidth = min(9, max(1, pulseWidth + d)) }
     func changeRelease(_ d: Int) { release = min(10, max(0, release + d)) }
-    func changeStretchDetune(_ d: Int) { stretchDetune = min(10, max(0, stretchDetune + d)) }
-    func changeStretchWave(_ d: Int) { stretchWave = min(10, max(0, stretchWave + d)) }
-    func changeStretchVowel(_ d: Int) { stretchVowel = min(10, max(0, stretchVowel + d)) }
     func cycleOctVoices(_ d: Int) { octVoices = ((octVoices + d) % 3 + 3) % 3 }
     func changeOctLevel(_ d: Int) { octLevel = min(10, max(1, octLevel + d)) }
-    func changeOctBloom(_ d: Int) { octBloom = min(10, max(0, octBloom + d)) }
-    func changeOctStretch(_ d: Int) { octStretch = min(10, max(0, octStretch + d)) }
     var octVoicesName: String {
         switch octVoices {
         case 1: return "Top two notes"
@@ -468,6 +492,58 @@ final class Conductor: ObservableObject {
         case 2: return "Oh to Ee"
         case 3: return "Ah to Oo"
         default: return "Oo to Ah"
+        }
+    }
+
+    func changeSweepSpeed(_ d: Int) { sweepSpeed = min(10, max(1, sweepSpeed + d)) }
+    func changeAuditionStretch(_ d: Int) {
+        auditionStretch = min(10, max(0, auditionStretch + d))
+        if audition { synth.setTension(Double(auditionStretch) / 10.0) }
+    }
+    func changeAuditionPress(_ d: Int) {
+        auditionPress = min(10, max(0, auditionPress + d))
+        if audition { synth.setPress(Double(auditionPress) / 10.0) }
+    }
+
+    func setMod(_ dest: Int, _ src: Int, _ value: Int) {
+        var m = mod
+        m[dest * 4 + src] = min(10, max(-10, value))
+        mod = m
+    }
+    func factoryMods() { mod = Conductor.factoryMod }
+    func clearMods() { mod = [Int](repeating: 0, count: 28) }
+
+    var modSummary: String {
+        var parts: [String] = []
+        for d in 0..<7 {
+            for s in 0..<4 {
+                let v = mod[d * 4 + s]
+                if v != 0 {
+                    let word: String = v > 0 ? "plus" : "minus"
+                    parts.append(Conductor.srcNames[s] + " to " + Conductor.destNames[d] + " " + word + " " + String(abs(v)))
+                }
+            }
+        }
+        return parts.isEmpty ? "none" : parts.joined(separator: ", ")
+    }
+
+    /// Holds the tonic chord while you adjust settings so each change can be heard.
+    func setAudition(_ on: Bool) {
+        if on == audition { return }
+        audition = on
+        if on {
+            stopDrift()
+            active = false
+            synth.start()
+            synth.setGlide(0.05)
+            synth.setTension(Double(auditionStretch) / 10.0)
+            synth.setPress(Double(auditionPress) / 10.0)
+            push(offsets: offsets(step: 0, t: 0, sector: 0), jump: true)
+            synth.setGate(true)
+        } else {
+            synth.setGate(false)
+            synth.setTension(0)
+            synth.setPress(0)
         }
     }
 

@@ -1,1 +1,1 @@
-The octave layer is louder and brighter now, the edge strip is wider, and a light tick tells you when your finger lands on it. Octave notes now defaults to the top two notes, level 8.
+New Modulation grid in Settings: seven things (brightness, wave shape, pulse width, detune, choir vowel, octave layer, chorus) each driven by bloom, stretch, finger press or a slow sweep, with plus and minus amounts. Explore it with your finger; flick up and down on a cell to set it, double-tap to turn it off. Audition chord holds a chord while you adjust.

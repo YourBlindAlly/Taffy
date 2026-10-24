@@ -30,8 +30,11 @@ final class Synth {
     // 6 sound, 7 bloom seconds, 8 chorus amount, 9 stretch brightens, 10 wave position 0-3,
     // 11 pulse width, 12 release time constant, 13 stretch detune, 14 stretch wave morph, 15 stretch vowel,
     // 16 octave manual, 17 octave from bloom, 18 octave from stretch, 19 octave voices (0 top, 1 top two, 2 all), 20 octave level,
-    // 21 choir vowel set, 22 mono output, 23 stereo spread
-    private let params = UnsafeMutablePointer<Float>.allocate(capacity: 24)
+    // 21 choir vowel set, 22 mono output, 23 stereo spread, 24 press (finger contact growth 0-1), 25 sweep rate Hz,
+    // 32...59 modulation amounts (normalised -1...1), index 32 + destination * 4 + source.
+    // destinations: 0 brightness, 1 wave, 2 pulse width, 3 detune, 4 vowel, 5 octave layer, 6 chorus.
+    // sources: 0 bloom, 1 stretch, 2 press, 3 slow sweep.
+    private let params = UnsafeMutablePointer<Float>.allocate(capacity: 64)
     private let target = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let cur = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let lp1 = UnsafeMutablePointer<Float>.allocate(capacity: 8)
@@ -50,7 +53,7 @@ final class Synth {
     private let delayW = UnsafeMutablePointer<Int>.allocate(capacity: 1)
 
     init() {
-        params.initialize(repeating: 0, count: 24)
+        params.initialize(repeating: 0, count: 64)
         params[2] = 0.5
         params[3] = 0.7
         params[4] = 0.05
@@ -65,6 +68,7 @@ final class Synth {
         params[15] = 0
         params[20] = 0.6
         params[23] = 0.5
+        params[25] = 0.16
         target.initialize(repeating: 60, count: 8)
         cur.initialize(repeating: 60, count: 8)
         lp1.initialize(repeating: 0, count: 8)
@@ -160,16 +164,19 @@ final class Synth {
     func setSound(_ s: Int) { params[6] = Float(s) }
     func setBloom(_ seconds: Double) { params[7] = Float(max(0, min(6, seconds))) }
     func setChorus(_ c: Double) { params[8] = Float(max(0, min(1, c))) }
-    func setTensionAmount(_ a: Double) { params[9] = Float(max(0, min(1, a))) }
     func setWave(_ w: Double) { params[10] = Float(max(0, min(3, w))) }
     func setPulseWidth(_ w: Double) { params[11] = Float(max(0.05, min(0.95, w))) }
     func setReleaseTime(_ seconds: Double) { params[12] = Float(max(0.02, min(4, seconds))) }
-    func setDetuneAmount(_ a: Double) { params[13] = Float(max(0, min(1, a))) }
-    func setMorphAmount(_ a: Double) { params[14] = Float(max(0, min(1, a))) }
-    func setVowelAmount(_ a: Double) { params[15] = Float(max(0, min(1, a))) }
     func setOctaveManual(_ a: Double) { params[16] = Float(max(0, min(1, a))) }
-    func setOctaveBloom(_ a: Double) { params[17] = Float(max(0, min(1, a))) }
-    func setOctaveStretch(_ a: Double) { params[18] = Float(max(0, min(1, a))) }
+    func setPress(_ a: Double) { params[24] = Float(max(0, min(1, a))) }
+    func setSweepHz(_ hz: Double) { params[25] = Float(max(0.01, min(8, hz))) }
+
+    /// 28 amounts in -10...10, index destination * 4 + source.
+    func setModulation(_ values: [Int]) {
+        for i in 0..<28 where i < values.count {
+            params[32 + i] = Float(values[i]) * 0.1
+        }
+    }
     func setOctaveVoices(_ m: Int) { params[19] = Float(m) }
     func setOctaveLevel(_ a: Double) { params[20] = Float(max(0, min(1, a))) }
 
@@ -191,6 +198,14 @@ final class Synth {
         let delay = self.delay, delayW = self.delayW
         let srF: Float = Float(sr)
         let twoPi: Float = 2 * Float.pi
+
+        func mc(_ d: Int, _ src: Int) -> Float {
+            return params[32 + d * 4 + src]
+        }
+
+        func octTerm(_ cell: Float, _ src: Float) -> Float {
+            return cell >= 0 ? cell * src : -cell * (1 - src)
+        }
 
         func osc(_ ph: Double, _ dt: Double, _ pw: Double, _ w0: Float, _ w1: Float, _ w2: Float, _ w3: Float) -> Float {
             var out: Float = 0
@@ -216,29 +231,20 @@ final class Synth {
 
         func render(_ n: Int, _ outL: UnsafeMutablePointer<Float>, _ outR: UnsafeMutablePointer<Float>) {
             let gate: Float = params[0]
-            let tAmt: Float = params[9]
             let tensionRaw: Float = params[1]
-            let tension: Float = tensionRaw * tAmt
-            let wavePos: Float = min(3, max(0, params[10] + params[14] * tensionRaw * 1.5))
-            let pulseW: Double = Double(params[11])
+            let baseWave: Float = params[10]
+            let basePulse: Float = params[11]
             let releaseTc: Float = params[12]
-            let detAmt: Float = params[13]
-            let vowelAmt: Float = params[15]
+            let press: Float = params[24]
             let octManual: Float = params[16]
-            let octBloomAmt: Float = params[17]
-            let octStretchAmt: Float = params[18]
             let octMask: Int = Int(params[19])
             let octLevel: Float = params[20]
-            let w0: Float = max(0, 1 - abs(wavePos - 0))
-            let w1: Float = max(0, 1 - abs(wavePos - 1))
-            let w2: Float = max(0, 1 - abs(wavePos - 2))
-            let w3: Float = max(0, 1 - abs(wavePos - 3))
             let bright: Float = params[2]
             let master: Float = params[3]
             let glide: Float = params[4]
             let sound: Int = Int(params[6])
             let bloomSec: Float = params[7]
-            let chorusAmt: Float = params[8]
+            let chorusBase: Float = params[8]
             let choirVowel: Int = Int(params[21])
             let isMono: Bool = params[22] > 0.5
             if params[5] > 0.5 {
@@ -286,11 +292,7 @@ final class Synth {
             let bloomDown: Float = 1 - expf(-1 / (1.5 * srF))
             let bloomCoef: Float = gate > 0.5 ? bloomUp : bloomDown
             let bloomAmt: Float = min(1, bloomSec)
-            let detuneF: Float = (detBase + detRange * tensionRaw * detAmt) * 0.000578
-            let detune: Double = Double(detuneF)
-            let up: Double = 1 + detune
-            let down: Double = 1 - detune
-            let slowInc: Double = 0.11 / sr
+            let sweepInc: Double = Double(params[25]) / sr
             let vibInc: Double = 5.2 / sr
             let chorusInc: Double = 0.4 / sr
             let baseCutT: Float = baseCut + rangeCut * bright
@@ -336,11 +338,11 @@ final class Synth {
                 env += (envTarget - env) * envCoef
                 bloom += (envTarget - bloom) * bloomCoef
 
-                lfo[0] += slowInc
-                if lfo[0] >= 1 { lfo[0] -= 1 }
+                lfo[6] += sweepInc
+                if lfo[6] >= 1 { lfo[6] -= 1 }
                 lfo[1] += vibInc
                 if lfo[1] >= 1 { lfo[1] -= 1 }
-                let slow: Float = sinf(twoPi * Float(lfo[0]))
+                let sweep: Float = sinf(twoPi * Float(lfo[6]))
                 let vib: Float = sinf(twoPi * Float(lfo[1]))
                 lfo[3] += wowInc
                 if lfo[3] >= 1 { lfo[3] -= 1 }
@@ -349,11 +351,48 @@ final class Synth {
                 lfo[5] += pwmInc
                 if lfo[5] >= 1 { lfo[5] -= 1 }
 
-                let closed: Float = 0.7 * bloomAmt * (1 - bloom)
-                let wobble: Float = 0.08 * bloomAmt * slow
-                let cutMul: Float = (1 - closed) * (1 + wobble)
-                let tensionMul: Float = 1 + 1.6 * tension
-                let rawCut: Float = baseCutT * tensionMul * cutMul
+                // modulation matrix: sources are bloom, stretch, press and the slow sweep
+                let srcS: Float = tensionRaw
+                let srcP: Float = press
+                let bloomBright: Float = 1 - 0.7 * mc(0, 0) * bloomAmt * (1 - bloom)
+                let driveA: Float = 1.6 * mc(0, 1) * srcS + 1.2 * mc(0, 2) * srcP
+                let driveBright: Float = 1 + driveA + 0.5 * mc(0, 3) * sweep
+                let cutMul: Float = max(0.15, bloomBright) * max(0.15, driveBright)
+                let rawCut: Float = baseCutT * cutMul
+
+                let waveA: Float = mc(1, 0) * bloom + mc(1, 1) * srcS + mc(1, 2) * srcP
+                let waveMod: Float = 1.5 * waveA + mc(1, 3) * sweep
+                let wavePos: Float = min(3, max(0, baseWave + waveMod))
+                let w0: Float = max(0, 1 - abs(wavePos - 0))
+                let w1: Float = max(0, 1 - abs(wavePos - 1))
+                let w2: Float = max(0, 1 - abs(wavePos - 2))
+                let w3: Float = max(0, 1 - abs(wavePos - 3))
+
+                let pulseA: Float = mc(2, 0) * bloom + mc(2, 1) * srcS
+                let pulseB: Float = mc(2, 2) * srcP + mc(2, 3) * sweep
+                let pulseMod: Float = 0.4 * (pulseA + pulseB)
+                let pulseW: Double = Double(min(0.95, max(0.05, basePulse + pulseMod)))
+                let harmW: Double = Double(min(0.95, max(0.05, 0.3 + pulseMod)))
+
+                let detA: Float = mc(3, 0) * bloom + mc(3, 1) * srcS
+                let detSum: Float = detA + mc(3, 2) * srcP + mc(3, 3) * sweep
+                let detuneF: Float = (detBase + detRange * max(0, detSum)) * 0.000578
+                let detune: Double = Double(detuneF)
+                let up: Double = 1 + detune
+                let down: Double = 1 - detune
+                let tensionO: Float = max(0, mc(0, 1)) * srcS
+
+                let openA: Float = 0.85 * mc(4, 0) * bloom + 0.5 * mc(4, 1) * srcS
+                let openB: Float = 0.5 * mc(4, 2) * srcP + 0.4 * mc(4, 3) * sweep
+                let openRaw: Float = 0.075 + openA + openB
+
+                let octA: Float = max(octTerm(mc(5, 0), bloom), octTerm(mc(5, 1), srcS))
+                let octB: Float = max(octTerm(mc(5, 2), srcP), octTerm(mc(5, 3), 0.5 + 0.5 * sweep))
+                let octAuto: Float = max(octA, octB)
+
+                let chorusA: Float = mc(6, 0) * bloom + mc(6, 1) * srcS
+                let chorusMod: Float = 0.5 * (chorusA + mc(6, 2) * srcP + mc(6, 3) * sweep)
+                let chorusEff: Float = min(1, max(0, chorusBase + chorusMod))
                 let cutoff: Float = min(rawCut, 0.45 * srF)
                 let a: Float = 1 - expf(-twoPi * cutoff / srF)
                 let octCut: Float = min(cutoff * 2, 0.45 * srF)
@@ -363,16 +402,14 @@ final class Synth {
                 let nz: Float = Float(Int32(bitPattern: rng)) / 2147483648.0
 
                 // choir vowel: ooh at the start, opening towards ahh as it blooms
-                let open: Float = min(1, max(0, bloom * 0.85 + 0.15 * (slow * 0.5 + 0.5) + 0.5 * vowelAmt * tensionRaw))
+                let open: Float = min(1, max(0, openRaw))
                 let f1: Float = 2 * sinf(Float.pi * (vs1 + (ve1 - vs1) * open) / srF)
                 let f2: Float = 2 * sinf(Float.pi * (vs2 + (ve2 - vs2) * open) / srF)
                 let f3: Float = 2 * sinf(Float.pi * (vs3 + (ve3 - vs3) * open) / srF)
 
                 var mixL: Float = 0
                 var mixR: Float = 0
-                let octBloom: Float = octBloomAmt * bloom
-                let octStretch: Float = octStretchAmt * tensionRaw
-                let octEff: Float = max(octManual, max(octBloom, octStretch)) * octLevel
+                let octEff: Float = max(octManual, octAuto) * octLevel
                 octSmooth += (octEff - octSmooth) * 0.0015
                 let voiceCount: Int = octSmooth > 0.002 ? 8 : 4
                 for v in 0..<8 {
@@ -484,16 +521,16 @@ final class Synth {
                             x = tone + breathGain * bandB
                         } else if sound == 7 {
                             let p: Float = Float(ph1[v])
-                            let upper: Float = 1 + 2 * tension
+                            let upper: Float = 1 + 2 * tensionO
                             let lowH: Float = sinf(twoPi * p) + 0.8 * sinf(2 * twoPi * p) + 0.5 * sinf(3 * twoPi * p)
                             let highH: Float = 0.35 * sinf(4 * twoPi * p) + 0.2 * sinf(6 * twoPi * p) + 0.12 * sinf(8 * twoPi * p)
                             x = (lowH + upper * highH) * 0.3 * (1 + 0.08 * vib)
                         } else if sound == 8 {
                             ph3[v] += freq * 2 / sr
                             if ph3[v] >= 1 { ph3[v] -= 1 }
-                            let s1: Float = osc(ph1[v], inc1, 0.3, 0, 0, 0.4, 0.6)
-                            let s2: Float = osc(ph2[v], inc2, 0.3, 0, 0, 0.4, 0.6)
-                            let s3: Float = osc(ph3[v], freq * 2 / sr, 0.3, 0, 0, 0.4, 0.6)
+                            let s1: Float = osc(ph1[v], inc1, harmW, 0, 0, 0.4, 0.6)
+                            let s2: Float = osc(ph2[v], inc2, harmW, 0, 0, 0.4, 0.6)
+                            let s3: Float = osc(ph3[v], freq * 2 / sr, harmW, 0, 0, 0.4, 0.6)
                             x = 0.4 * (s1 + s2) + 0.25 * s3 + 0.03 * nz
                         } else if sound == 9 {
                             ph3[v] += freq * 0.5 / sr
@@ -535,7 +572,7 @@ final class Synth {
                 delay[w] = mono
                 var left: Float = dryL
                 var right: Float = dryR
-                if chorusAmt > 0.001 {
+                if chorusEff > 0.001 {
                     lfo[2] += chorusInc
                     if lfo[2] >= 1 { lfo[2] -= 1 }
                     let c1: Float = sinf(twoPi * Float(lfo[2]))
@@ -554,14 +591,14 @@ final class Synth {
                     let r1: Float = delay[(iR + 1) & mask]
                     let wetL: Float = l0 + (l1 - l0) * fL
                     let wetR: Float = r0 + (r1 - r0) * fR
-                    let dryMix: Float = 1 - 0.35 * chorusAmt
+                    let dryMix: Float = 1 - 0.35 * chorusEff
                     if isMono {
-                        let blended: Float = mono * dryMix + wetL * chorusAmt * 0.7
+                        let blended: Float = mono * dryMix + wetL * chorusEff * 0.7
                         left = blended
                         right = blended
                     } else {
-                        left = dryL * dryMix + wetL * chorusAmt * 0.7
-                        right = dryR * dryMix + wetR * chorusAmt * 0.7
+                        left = dryL * dryMix + wetL * chorusEff * 0.7
+                        right = dryR * dryMix + wetR * chorusEff * 0.7
                     }
                 } else if isMono {
                     left = mono
