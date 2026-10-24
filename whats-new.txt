@@ -1,1 +1,1 @@
-Second finger flick up or down inverts the chord. Slide a finger up and down the left edge of the screen to bring in an octave-up layer; Settings has which notes get it and whether bloom or stretch fades it in too.
+Seven new pads: Strings, Tape, Air, Organ, Harmonium, Analog pad and Sine drone. Choir has four vowel sets. New Stereo spread and an Output setting that collapses everything to true mono (chorus and spread switch off in mono so nothing phases out).

@@ -84,16 +84,24 @@ struct SettingsRows: View {
         Section {
             AdjustableRow(title: "Sound", value: conductor.sound.name,
                           onIncrement: { conductor.cycleSound(1) }, onDecrement: { conductor.cycleSound(-1) })
+            AdjustableRow(title: "Choir vowels", value: conductor.choirVowelsName,
+                          onIncrement: { conductor.changeChoirVowels(1) }, onDecrement: { conductor.changeChoirVowels(-1) })
             AdjustableRow(title: "Wave", value: conductor.waveName,
                           onIncrement: { conductor.changeWave(1) }, onDecrement: { conductor.changeWave(-1) })
             AdjustableRow(title: "Pulse width", value: "\(conductor.pulseWidth * 10) percent",
                           onIncrement: { conductor.changePulseWidth(1) }, onDecrement: { conductor.changePulseWidth(-1) })
             AdjustableRow(title: "Bloom", value: "\(conductor.bloom)",
                           onIncrement: { conductor.changeBloom(1) }, onDecrement: { conductor.changeBloom(-1) })
-            AdjustableRow(title: "Chorus", value: "\(conductor.chorus)",
-                          onIncrement: { conductor.changeChorus(1) }, onDecrement: { conductor.changeChorus(-1) })
             AdjustableRow(title: "Release", value: "\(conductor.release)",
                           onIncrement: { conductor.changeRelease(1) }, onDecrement: { conductor.changeRelease(-1) })
+        }
+        Section {
+            AdjustableRow(title: "Output", value: conductor.monoOut ? "Mono" : "Stereo",
+                          onIncrement: { conductor.toggleOutput(1) }, onDecrement: { conductor.toggleOutput(-1) })
+            AdjustableRow(title: "Stereo spread", value: "\(conductor.spread)",
+                          onIncrement: { conductor.changeSpread(1) }, onDecrement: { conductor.changeSpread(-1) })
+            AdjustableRow(title: "Chorus", value: "\(conductor.chorus)",
+                          onIncrement: { conductor.changeChorus(1) }, onDecrement: { conductor.changeChorus(-1) })
             AdjustableRow(title: "Brightness", value: "\(conductor.brightness)",
                           onIncrement: { conductor.changeBrightness(1) }, onDecrement: { conductor.changeBrightness(-1) })
             AdjustableRow(title: "Volume", value: "\(conductor.volume)",

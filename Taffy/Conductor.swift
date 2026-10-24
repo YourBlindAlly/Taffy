@@ -33,6 +33,9 @@ final class Conductor: ObservableObject {
     @Published var octLevel: Int = 6 { didSet { applyAudioSettings(); save() } }
     @Published var octBloom: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var octStretch: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var choirVowels: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var spread: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var monoOut: Bool = false { didSet { applyAudioSettings(); save() } }
     @Published var octaveManual = 0.0
     @Published var inversion = 0
     @Published var viz = Viz()
@@ -84,7 +87,7 @@ final class Conductor: ObservableObject {
         scale = ScaleMode(rawValue: number("scale", 0, 0, 5)) ?? .ionian
         rootPc = number("root", 0, 0, 11)
         behavior = Behavior(rawValue: number("behavior", 0, 0, 2)) ?? .spring
-        sound = SoundType(rawValue: number("sound", 0, 0, 3)) ?? .classic
+        sound = SoundType(rawValue: number("sound", 0, 0, SoundType.allCases.count - 1)) ?? .classic
         volume = number("volume", 7, 1, 10)
         brightness = number("brightness", 5, 1, 10)
         bloom = number("bloom", 3, 0, 10)
@@ -97,6 +100,9 @@ final class Conductor: ObservableObject {
         stretchWave = number("stretchWave", 0, 0, 10)
         stretchVowel = number("stretchVowel", 0, 0, 10)
         octVoices = number("octVoices", 0, 0, 2)
+        choirVowels = number("choirVowels", 0, 0, 3)
+        spread = number("spread", 5, 0, 10)
+        monoOut = number("monoOut", 0, 0, 1) == 1
         octLevel = number("octLevel", 6, 1, 10)
         octBloom = number("octBloom", 0, 0, 10)
         octStretch = number("octStretch", 0, 0, 10)
@@ -125,6 +131,9 @@ final class Conductor: ObservableObject {
         d.set(stretchWave, forKey: "stretchWave")
         d.set(stretchVowel, forKey: "stretchVowel")
         d.set(octVoices, forKey: "octVoices")
+        d.set(choirVowels, forKey: "choirVowels")
+        d.set(spread, forKey: "spread")
+        d.set(monoOut ? 1 : 0, forKey: "monoOut")
         d.set(octLevel, forKey: "octLevel")
         d.set(octBloom, forKey: "octBloom")
         d.set(octStretch, forKey: "octStretch")
@@ -151,6 +160,9 @@ final class Conductor: ObservableObject {
         synth.setOctaveBloom(Double(octBloom) / 10.0)
         synth.setOctaveStretch(Double(octStretch) / 10.0)
         synth.setOctaveManual(octaveManual)
+        synth.setChoirVowels(choirVowels)
+        synth.setSpread(Double(spread) / 10.0)
+        synth.setMono(monoOut)
     }
 
     var waveName: String {
@@ -437,6 +449,18 @@ final class Conductor: ObservableObject {
         case 1: return "Top two notes"
         case 2: return "All notes"
         default: return "Top note"
+        }
+    }
+
+    func changeChoirVowels(_ d: Int) { choirVowels = ((choirVowels + d) % 4 + 4) % 4 }
+    func changeSpread(_ d: Int) { spread = min(10, max(0, spread + d)) }
+    func toggleOutput(_ d: Int) { monoOut.toggle() }
+    var choirVowelsName: String {
+        switch choirVowels {
+        case 1: return "Ee to Ah"
+        case 2: return "Oh to Ee"
+        case 3: return "Ah to Oo"
+        default: return "Oo to Ah"
         }
     }
 

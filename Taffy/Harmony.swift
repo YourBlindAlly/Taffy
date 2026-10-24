@@ -25,7 +25,7 @@ enum Behavior: Int, CaseIterable {
 }
 
 enum SoundType: Int, CaseIterable {
-    case classic, warm, choir, glass
+    case classic, warm, choir, glass, strings, tape, air, organ, harmonium, analog, drone
 
     var name: String {
         switch self {
@@ -33,6 +33,13 @@ enum SoundType: Int, CaseIterable {
         case .warm: return "Warm pad"
         case .choir: return "Choir"
         case .glass: return "Glass"
+        case .strings: return "Strings"
+        case .tape: return "Tape"
+        case .air: return "Air"
+        case .organ: return "Organ"
+        case .harmonium: return "Harmonium"
+        case .analog: return "Analog pad"
+        case .drone: return "Sine drone"
         }
     }
 }

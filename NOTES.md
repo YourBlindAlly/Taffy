@@ -36,3 +36,6 @@ Left edge strip (40 pt): touch there and slide up/down = octave-up layer amount 
 
 ## Ideas backlog (Rusty wants these explored later, none started)
 One-finger voice stepping path style (pull right = top note up a scale step per ring, left = bass down, others step third/fifth); three-finger mode where each finger is a voice moving by scale degree; chord-degree sliding on an edge; independent bass (slash chords); melody finger; strum/arpeggio; extension stacking; pinch spread; resolution on release; second-finger tap = rhythm. Also: bipolar bloom and stretch (start bright, get darker).
+
+## Added later 2026-10-24
+Sounds 4-10: Strings (4 detuned saws), Tape (wow/flutter + saturation), Air (sine + pitched breath noise), Organ (additive drawbars), Harmonium (pulse reeds + octave rank), Analog pad (saw + PWM pulse + sub), Sine drone (3 beating sines). Choir vowel sets (oo-ah, ee-ah, oh-ee, ah-oo). Per-voice stereo spread; Output Mono rewires reverb through a one-channel mixer and turns off chorus + spread so L = R exactly. Trims set by offline RMS check (/tmp sim, target RMS about 0.126 like Classic). FM layer, shimmer, slow filter drift still to do.
