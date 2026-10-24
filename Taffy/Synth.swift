@@ -3,45 +3,64 @@ import Foundation
 
 @inline(__always)
 private func polyBlepSaw(_ phase: Double, _ dt: Double) -> Double {
-    var s = 2 * phase - 1
+    var s: Double = 2 * phase - 1
     if phase < dt {
-        let t = phase / dt
+        let t: Double = phase / dt
         s -= t + t - t * t - 1
     } else if phase > 1 - dt {
-        let t = (phase - 1) / dt
+        let t: Double = (phase - 1) / dt
         s -= t * t + t + t + 1
     }
     return s
 }
 
-/// Four-voice pad. Parameters are written on the main thread and read on the audio thread.
+private let chorusSize = 8192
+
+/// Four-voice pad with four sounds, a slow bloom and a stereo chorus.
+/// Parameters are written on the main thread and read on the audio thread.
 final class Synth {
     private let engine = AVAudioEngine()
     private let reverb = AVAudioUnitReverb()
     private var source: AVAudioSourceNode?
 
-    // 0 gate, 1 tension, 2 brightness, 3 master, 4 glide seconds, 5 jump request
-    private let params = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+    // 0 gate, 1 tension, 2 brightness, 3 master, 4 glide seconds, 5 jump request,
+    // 6 sound, 7 bloom seconds, 8 chorus amount, 9 tension amount
+    private let params = UnsafeMutablePointer<Float>.allocate(capacity: 16)
     private let target = UnsafeMutablePointer<Float>.allocate(capacity: 4)
     private let cur = UnsafeMutablePointer<Float>.allocate(capacity: 4)
     private let lp1 = UnsafeMutablePointer<Float>.allocate(capacity: 4)
     private let lp2 = UnsafeMutablePointer<Float>.allocate(capacity: 4)
     private let ph1 = UnsafeMutablePointer<Double>.allocate(capacity: 4)
     private let ph2 = UnsafeMutablePointer<Double>.allocate(capacity: 4)
-    private let envState = UnsafeMutablePointer<Float>.allocate(capacity: 1)
+    private let ph3 = UnsafeMutablePointer<Double>.allocate(capacity: 4)
+    private let fs = UnsafeMutablePointer<Float>.allocate(capacity: 24)
+    private let envState = UnsafeMutablePointer<Float>.allocate(capacity: 4)   // 0 env, 1 bloom
+    private let lfo = UnsafeMutablePointer<Double>.allocate(capacity: 4)       // 0 slow, 1 vibrato, 2 chorus
+    private let noise = UnsafeMutablePointer<UInt32>.allocate(capacity: 1)
+    private let delay = UnsafeMutablePointer<Float>.allocate(capacity: chorusSize)
+    private let delayW = UnsafeMutablePointer<Int>.allocate(capacity: 1)
 
     init() {
-        params.initialize(repeating: 0, count: 8)
+        params.initialize(repeating: 0, count: 16)
         params[2] = 0.5
         params[3] = 0.7
         params[4] = 0.05
+        params[7] = 1.2
+        params[8] = 0.4
+        params[9] = 1.0
         target.initialize(repeating: 60, count: 4)
         cur.initialize(repeating: 60, count: 4)
         lp1.initialize(repeating: 0, count: 4)
         lp2.initialize(repeating: 0, count: 4)
         ph1.initialize(repeating: 0, count: 4)
         ph2.initialize(repeating: 0.37, count: 4)
-        envState.initialize(repeating: 0, count: 1)
+        ph3.initialize(repeating: 0.11, count: 4)
+        fs.initialize(repeating: 0, count: 24)
+        envState.initialize(repeating: 0, count: 4)
+        lfo.initialize(repeating: 0, count: 4)
+        noise.initialize(to: 12345)
+        delay.initialize(repeating: 0, count: chorusSize)
+        delayW.initialize(to: 0)
 
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -89,6 +108,10 @@ final class Synth {
     func setBrightness(_ b: Double) { params[2] = Float(max(0, min(1, b))) }
     func setMaster(_ m: Double) { params[3] = Float(max(0, min(1.5, m))) }
     func setGlide(_ seconds: Double) { params[4] = Float(max(0.003, seconds)) }
+    func setSound(_ s: Int) { params[6] = Float(s) }
+    func setBloom(_ seconds: Double) { params[7] = Float(max(0, min(6, seconds))) }
+    func setChorus(_ c: Double) { params[8] = Float(max(0, min(1, c))) }
+    func setTensionAmount(_ a: Double) { params[9] = Float(max(0, min(1, a))) }
 
     /// Absolute MIDI note numbers for the four voices. jump moves straight there if the pad is silent.
     func setNotes(_ notes: [Double], jump: Bool) {
@@ -98,74 +121,215 @@ final class Synth {
 
     private func makeSource(sampleRate sr: Double) -> AVAudioSourceNode {
         let params = self.params, target = self.target, cur = self.cur
-        let lp1 = self.lp1, lp2 = self.lp2, ph1 = self.ph1, ph2 = self.ph2, envState = self.envState
+        let lp1 = self.lp1, lp2 = self.lp2, fs = self.fs
+        let ph1 = self.ph1, ph2 = self.ph2, ph3 = self.ph3
+        let envState = self.envState, lfo = self.lfo, noise = self.noise
+        let delay = self.delay, delayW = self.delayW
         let srF: Float = Float(sr)
+        let twoPi: Float = 2 * Float.pi
 
-        func render(_ n: Int, _ out: UnsafeMutablePointer<Float>) {
+        func render(_ n: Int, _ outL: UnsafeMutablePointer<Float>, _ outR: UnsafeMutablePointer<Float>) {
             let gate: Float = params[0]
-            let tension: Float = params[1]
+            let tAmt: Float = params[9]
+            let tension: Float = params[1] * tAmt
             let bright: Float = params[2]
             let master: Float = params[3]
             let glide: Float = params[4]
+            let sound: Int = Int(params[6])
+            let bloomSec: Float = params[7]
+            let chorusAmt: Float = params[8]
             if params[5] > 0.5 {
                 params[5] = 0
                 if envState[0] < 0.02 {
                     for v in 0..<4 { cur[v] = target[v] }
                 }
             }
+
+            var baseCut: Float = 350
+            var rangeCut: Float = 3200
+            var detBase: Float = 3
+            var detRange: Float = 14
+            var trim: Float = 0.3
+            if sound == 1 {
+                baseCut = 180; rangeCut = 1500; detBase = 6; detRange = 8; trim = 0.26
+            } else if sound == 2 {
+                baseCut = 1200; rangeCut = 3000; detBase = 7; detRange = 5; trim = 0.15
+            } else if sound == 3 {
+                baseCut = 1500; rangeCut = 5000; detBase = 4; detRange = 6; trim = 0.22
+            }
+
             let slew: Float = 1 - expf(-1 / (glide * srF))
-            let attack: Float = 1 - expf(-1 / (0.06 * srF))
+            let attackTc: Float = 0.06 + 0.22 * bloomSec
+            let attack: Float = 1 - expf(-1 / (attackTc * srF))
             let release: Float = 1 - expf(-1 / (0.7 * srF))
             let envCoef: Float = gate > 0.5 ? attack : release
             let envTarget: Float = gate > 0.5 ? 1 : 0
-            let rawCut: Float = (350 + 3200 * bright) * (1 + 1.6 * tension)
-            let cutoff: Float = min(rawCut, 0.45 * srF)
-            let a: Float = 1 - expf(-2 * Float.pi * cutoff / srF)
-            let detuneF: Float = (3 + 14 * tension) * 0.000578
+            let bloomTc: Float = max(0.05, bloomSec) / 3
+            let bloomUp: Float = 1 - expf(-1 / (bloomTc * srF))
+            let bloomDown: Float = 1 - expf(-1 / (1.5 * srF))
+            let bloomCoef: Float = gate > 0.5 ? bloomUp : bloomDown
+            let bloomAmt: Float = min(1, bloomSec)
+            let detuneF: Float = (detBase + detRange * tension) * 0.000578
             let detune: Double = Double(detuneF)
             let up: Double = 1 + detune
             let down: Double = 1 - detune
+            let slowInc: Double = 0.11 / sr
+            let vibInc: Double = 5.2 / sr
+            let chorusInc: Double = 0.4 / sr
+            let baseCutT: Float = baseCut + rangeCut * bright
             var env: Float = envState[0]
+            var bloom: Float = envState[1]
+            var rng: UInt32 = noise[0]
+            var w: Int = delayW[0]
+            let mask: Int = chorusSize - 1
 
             for i in 0..<n {
                 env += (envTarget - env) * envCoef
+                bloom += (envTarget - bloom) * bloomCoef
+
+                lfo[0] += slowInc
+                if lfo[0] >= 1 { lfo[0] -= 1 }
+                lfo[1] += vibInc
+                if lfo[1] >= 1 { lfo[1] -= 1 }
+                let slow: Float = sinf(twoPi * Float(lfo[0]))
+                let vib: Float = sinf(twoPi * Float(lfo[1]))
+
+                let closed: Float = 0.7 * bloomAmt * (1 - bloom)
+                let wobble: Float = 0.08 * bloomAmt * slow
+                let cutMul: Float = (1 - closed) * (1 + wobble)
+                let tensionMul: Float = 1 + 1.6 * tension
+                let rawCut: Float = baseCutT * tensionMul * cutMul
+                let cutoff: Float = min(rawCut, 0.45 * srF)
+                let a: Float = 1 - expf(-twoPi * cutoff / srF)
+
+                rng = rng &* 1664525 &+ 1013904223
+                let nz: Float = Float(Int32(bitPattern: rng)) / 2147483648.0
+
+                // choir vowel: ooh at the start, opening towards ahh as it blooms
+                let open: Float = min(1, max(0, bloom * 0.85 + 0.15 * (slow * 0.5 + 0.5)))
+                let f1: Float = 2 * sinf(Float.pi * (300 + 500 * open) / srF)
+                let f2: Float = 2 * sinf(Float.pi * (870 + 280 * open) / srF)
+                let f3: Float = 2 * sinf(Float.pi * (2240 + 660 * open) / srF)
+
                 var mix: Float = 0
                 for v in 0..<4 {
                     cur[v] += (target[v] - cur[v]) * slew
                     let semis: Float = (cur[v] - 69) / 12
-                    let freq: Double = Double(440 * exp2f(semis))
+                    var freq: Double = Double(440 * exp2f(semis))
+                    if sound == 2 {
+                        freq = freq * Double(1 + 0.0029 * bloom * vib)
+                    }
                     let inc1: Double = freq * up / sr
                     let inc2: Double = freq * down / sr
                     ph1[v] += inc1
                     if ph1[v] >= 1 { ph1[v] -= 1 }
                     ph2[v] += inc2
                     if ph2[v] >= 1 { ph2[v] -= 1 }
-                    let s1: Double = polyBlepSaw(ph1[v], inc1)
-                    let s2: Double = polyBlepSaw(ph2[v], inc2)
-                    let x: Float = Float(0.5 * (s1 + s2))
-                    lp1[v] += a * (x - lp1[v])
-                    lp2[v] += a * (lp1[v] - lp2[v])
                     let level: Float = v == 0 ? 1.0 : (v == 3 ? 0.7 : 0.85)
-                    mix += lp2[v] * level
+
+                    if sound == 2 {
+                        let s1: Double = polyBlepSaw(ph1[v], inc1)
+                        let s2: Double = polyBlepSaw(ph2[v], inc2)
+                        let x: Float = Float(0.5 * (s1 + s2)) + 0.05 * nz
+                        lp1[v] += a * (x - lp1[v])
+                        let xf: Float = lp1[v]
+                        let i0: Int = v * 6
+                        let low1: Float = fs[i0] + f1 * fs[i0 + 1]
+                        let high1: Float = xf - low1 - 0.25 * fs[i0 + 1]
+                        let band1: Float = f1 * high1 + fs[i0 + 1]
+                        fs[i0] = low1
+                        fs[i0 + 1] = band1
+                        let low2: Float = fs[i0 + 2] + f2 * fs[i0 + 3]
+                        let high2: Float = xf - low2 - 0.25 * fs[i0 + 3]
+                        let band2: Float = f2 * high2 + fs[i0 + 3]
+                        fs[i0 + 2] = low2
+                        fs[i0 + 3] = band2
+                        let low3: Float = fs[i0 + 4] + f3 * fs[i0 + 5]
+                        let high3: Float = xf - low3 - 0.25 * fs[i0 + 5]
+                        let band3: Float = f3 * high3 + fs[i0 + 5]
+                        fs[i0 + 4] = low3
+                        fs[i0 + 5] = band3
+                        let voiced: Float = band1 + 0.8 * band2 + 0.4 * band3
+                        mix += voiced * level * 1.6
+                    } else {
+                        var x: Float = 0
+                        if sound == 1 {
+                            ph3[v] += freq * 0.5 / sr
+                            if ph3[v] >= 1 { ph3[v] -= 1 }
+                            let s1: Double = polyBlepSaw(ph1[v], inc1)
+                            let s2: Double = polyBlepSaw(ph2[v], inc2)
+                            let tri: Float = 4 * abs(Float(ph1[v]) - 0.5) - 1
+                            let sub: Float = sinf(twoPi * Float(ph3[v]))
+                            let sawPart: Float = 0.35 * (Float(s1) + Float(s2))
+                            x = sawPart + 0.3 * tri + 0.25 * sub
+                        } else if sound == 3 {
+                            let p1: Float = Float(ph1[v])
+                            let p2: Float = Float(ph2[v])
+                            let w3: Float = 0.15 + 0.35 * bloom
+                            let w5: Float = 0.05 + 0.2 * bloom
+                            let a1: Float = sinf(twoPi * p1) + 0.5 * sinf(2 * twoPi * p1)
+                            let a2: Float = w3 * sinf(3 * twoPi * p1) + w5 * sinf(5 * twoPi * p1)
+                            let a3: Float = 0.6 * sinf(twoPi * p2) + 0.3 * sinf(2 * twoPi * p2)
+                            x = (a1 + a2 + a3) * 0.4
+                        } else {
+                            let s1: Double = polyBlepSaw(ph1[v], inc1)
+                            let s2: Double = polyBlepSaw(ph2[v], inc2)
+                            x = Float(0.5 * (s1 + s2))
+                        }
+                        lp1[v] += a * (x - lp1[v])
+                        lp2[v] += a * (lp1[v] - lp2[v])
+                        mix += lp2[v] * level
+                    }
                 }
-                let scaled: Float = mix * 0.3 * env * master
-                out[i] = tanhf(scaled)
+
+                let dry: Float = mix * trim * env * master
+                let mono: Float = tanhf(dry)
+
+                delay[w] = mono
+                var left: Float = mono
+                var right: Float = mono
+                if chorusAmt > 0.001 {
+                    lfo[2] += chorusInc
+                    if lfo[2] >= 1 { lfo[2] -= 1 }
+                    let c1: Float = sinf(twoPi * Float(lfo[2]))
+                    let c2: Float = sinf(twoPi * (Float(lfo[2]) + 0.33))
+                    let dL: Float = (0.012 + 0.0035 * c1) * srF
+                    let dR: Float = (0.017 + 0.0035 * c2) * srF
+                    let posL: Float = Float(w) - dL
+                    let posR: Float = Float(w) - dR
+                    let iL: Int = Int(floorf(posL))
+                    let iR: Int = Int(floorf(posR))
+                    let fL: Float = posL - Float(iL)
+                    let fR: Float = posR - Float(iR)
+                    let l0: Float = delay[iL & mask]
+                    let l1: Float = delay[(iL + 1) & mask]
+                    let r0: Float = delay[iR & mask]
+                    let r1: Float = delay[(iR + 1) & mask]
+                    let wetL: Float = l0 + (l1 - l0) * fL
+                    let wetR: Float = r0 + (r1 - r0) * fR
+                    let dryMix: Float = 1 - 0.35 * chorusAmt
+                    left = mono * dryMix + wetL * chorusAmt * 0.7
+                    right = mono * dryMix + wetR * chorusAmt * 0.7
+                }
+                outL[i] = left
+                outR[i] = right
+                w = (w + 1) & mask
             }
             envState[0] = env
+            envState[1] = bloom
+            noise[0] = rng
+            delayW[0] = w
         }
 
         return AVAudioSourceNode { (_: UnsafeMutablePointer<ObjCBool>, _: UnsafePointer<AudioTimeStamp>, frameCount: AVAudioFrameCount, audioBufferList: UnsafeMutablePointer<AudioBufferList>) -> OSStatus in
             let abl = UnsafeMutableAudioBufferListPointer(audioBufferList)
             let n = Int(frameCount)
-            guard let first = abl.first, let raw = first.mData else { return noErr }
-            let out = raw.assumingMemoryBound(to: Float.self)
-            render(n, out)
-            if abl.count > 1 {
-                for b in 1..<abl.count {
-                    if let other = abl[b].mData {
-                        memcpy(other, out, n * MemoryLayout<Float>.size)
-                    }
-                }
+            guard let first = abl.first, let rawL = first.mData else { return noErr }
+            let outL = rawL.assumingMemoryBound(to: Float.self)
+            if abl.count > 1, let rawR = abl[1].mData {
+                render(n, outL, rawR.assumingMemoryBound(to: Float.self))
+            } else {
+                render(n, outL, outL)
             }
             return noErr
         }

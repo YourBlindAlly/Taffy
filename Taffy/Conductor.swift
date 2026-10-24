@@ -15,8 +15,13 @@ final class Conductor: ObservableObject {
     @Published var scale: ScaleMode = .ionian { didSet { resetHome(); save() } }
     @Published var rootPc: Int = 0 { didSet { refreshIdleChord(); save() } }
     @Published var behavior: Behavior = .spring { didSet { save() } }
+    @Published var sound: SoundType = .classic { didSet { applyAudioSettings(); save() } }
     @Published var volume: Int = 7 { didSet { applyAudioSettings(); save() } }
     @Published var brightness: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var bloom: Int = 3 { didSet { applyAudioSettings(); save() } }
+    @Published var chorus: Int = 4 { didSet { applyAudioSettings(); save() } }
+    @Published var tensionBright: Int = 10 { didSet { applyAudioSettings(); save() } }
+    @Published var driftTime: Int = 5 { didSet { save() } }
     @Published var reach: Int = 5 { didSet { save() } }
     @Published var viz = Viz()
 
@@ -37,20 +42,35 @@ final class Conductor: ObservableObject {
     private var curSector = 0
     private var curStep = 0
     private var curT = 0.0
+    private var curFinger = CGPoint.zero
     private var lastBucket = 0
     private var lastPitches: [Int] = []
 
+    // Drift state
+    private var driftTimer: Timer?
+    private var driftStart = Date()
+    private var driftT0 = 0.0
+    private var driftSector = 0
+    private var driftFinger = CGPoint.zero
+
     init() {
         let d = UserDefaults.standard
-        if d.object(forKey: "mode") != nil {
-            mode = HarmonyMode(rawValue: d.integer(forKey: "mode")) ?? .locked
-            scale = ScaleMode(rawValue: d.integer(forKey: "scale")) ?? .ionian
-            rootPc = min(11, max(0, d.integer(forKey: "root")))
-            behavior = Behavior(rawValue: d.integer(forKey: "behavior")) ?? .spring
-            volume = min(10, max(1, d.integer(forKey: "volume")))
-            brightness = min(10, max(1, d.integer(forKey: "brightness")))
-            reach = min(10, max(1, d.integer(forKey: "reach")))
+        func number(_ key: String, _ def: Int, _ lo: Int, _ hi: Int) -> Int {
+            if d.object(forKey: key) == nil { return def }
+            return min(hi, max(lo, d.integer(forKey: key)))
         }
+        mode = HarmonyMode(rawValue: number("mode", 0, 0, 2)) ?? .locked
+        scale = ScaleMode(rawValue: number("scale", 0, 0, 5)) ?? .ionian
+        rootPc = number("root", 0, 0, 11)
+        behavior = Behavior(rawValue: number("behavior", 0, 0, 2)) ?? .spring
+        sound = SoundType(rawValue: number("sound", 0, 0, 3)) ?? .classic
+        volume = number("volume", 7, 1, 10)
+        brightness = number("brightness", 5, 1, 10)
+        bloom = number("bloom", 3, 0, 10)
+        chorus = number("chorus", 4, 0, 10)
+        tensionBright = number("tensionBright", 10, 0, 10)
+        driftTime = number("driftTime", 5, 1, 10)
+        reach = number("reach", 5, 1, 10)
         homeMinor = scale.tonicIsMinor
         applyAudioSettings()
     }
@@ -61,8 +81,13 @@ final class Conductor: ObservableObject {
         d.set(scale.rawValue, forKey: "scale")
         d.set(rootPc, forKey: "root")
         d.set(behavior.rawValue, forKey: "behavior")
+        d.set(sound.rawValue, forKey: "sound")
         d.set(volume, forKey: "volume")
         d.set(brightness, forKey: "brightness")
+        d.set(bloom, forKey: "bloom")
+        d.set(chorus, forKey: "chorus")
+        d.set(tensionBright, forKey: "tensionBright")
+        d.set(driftTime, forKey: "driftTime")
         d.set(reach, forKey: "reach")
     }
 
@@ -70,11 +95,16 @@ final class Conductor: ObservableObject {
         let v = Double(volume) / 10.0
         synth.setMaster(v * v * 1.2)
         synth.setBrightness(Double(brightness - 1) / 9.0)
+        synth.setSound(sound.rawValue)
+        synth.setBloom(Double(bloom) * 0.4)
+        synth.setChorus(Double(chorus) / 10.0)
+        synth.setTensionAmount(Double(tensionBright) / 10.0)
     }
 
     func startAudio() { synth.start() }
 
     func allNotesOff() {
+        stopDrift()
         active = false
         synth.setGate(false)
         viz = Viz()
@@ -96,7 +126,9 @@ final class Conductor: ObservableObject {
     }
 
     private func refreshIdleChord() {
-        if !active { lastPitches = pitchesFor(offsets: offsets(step: 0, t: 0, sector: 0)) }
+        if !active && driftTimer == nil {
+            lastPitches = pitchesFor(offsets: offsets(step: 0, t: 0, sector: 0))
+        }
     }
 
     // MARK: Chord math
@@ -129,8 +161,10 @@ final class Conductor: ObservableObject {
     // MARK: Touch
 
     func touchBegan(at p: CGPoint, size: CGSize) {
+        stopDrift()
         active = true
         center = p
+        curFinger = p
         let factor = 0.6 + 0.1 * Double(reach)
         unit = max(40.0, Double(min(size.width, size.height)) * 0.12) * factor
         curSector = 0
@@ -147,6 +181,7 @@ final class Conductor: ObservableObject {
 
     func touchMoved(to p: CGPoint) {
         guard active else { return }
+        curFinger = p
         let dx = Double(p.x - center.x)
         let dy = Double(p.y - center.y)
         let t = hypot(dx, dy) / unit
@@ -182,9 +217,13 @@ final class Conductor: ObservableObject {
 
     func touchEnded() {
         guard active else { return }
+        active = false
+        if behavior == .drift && curT > 0.5 {
+            startDrift()
+            return
+        }
         synth.setGate(false)
         if behavior == .latch { commit() }
-        active = false
         viz = Viz()
         refreshIdleChord()
     }
@@ -205,16 +244,61 @@ final class Conductor: ObservableObject {
         }
     }
 
+    // MARK: Drift
+
+    private func startDrift() {
+        driftStart = Date()
+        driftT0 = min(curT, Double(Harmony.maxSteps))
+        driftSector = curSector
+        driftFinger = curFinger
+        let timer = Timer(timeInterval: 1.0 / 40.0, repeats: true) { [weak self] _ in
+            self?.driftTick()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        driftTimer = timer
+    }
+
+    private func driftTick() {
+        let seconds = max(0.5, Double(driftTime) * 0.8)
+        let p = min(1.0, Date().timeIntervalSince(driftStart) / seconds)
+        let s = p * p * (3 - 2 * p)
+        let tv = driftT0 * (1 - s)
+        let step = min(Harmony.maxSteps, Int((tv + 0.5).rounded(.down)))
+        let tension = min(tv, Double(Harmony.maxSteps)) / Double(Harmony.maxSteps)
+        synth.setTension(tension)
+        push(offsets: offsets(step: step, t: tv, sector: driftSector), jump: false)
+        let k = CGFloat(1 - s)
+        let finger = CGPoint(x: center.x + (driftFinger.x - center.x) * k,
+                             y: center.y + (driftFinger.y - center.y) * k)
+        viz = Viz(active: true, center: center, finger: finger, sector: driftSector, tension: tension)
+        if p >= 1 {
+            stopDrift()
+            synth.setGate(false)
+            viz = Viz()
+            refreshIdleChord()
+        }
+    }
+
+    private func stopDrift() {
+        driftTimer?.invalidate()
+        driftTimer = nil
+    }
+
     // MARK: Settings changes
 
     private func wrap(_ v: Int, _ count: Int) -> Int { ((v % count) + count) % count }
 
     func cycleMode(_ d: Int) { mode = HarmonyMode(rawValue: wrap(mode.rawValue + d, HarmonyMode.allCases.count)) ?? mode }
     func cycleScale(_ d: Int) { scale = ScaleMode(rawValue: wrap(scale.rawValue + d, ScaleMode.allCases.count)) ?? scale }
+    func cycleSound(_ d: Int) { sound = SoundType(rawValue: wrap(sound.rawValue + d, SoundType.allCases.count)) ?? sound }
+    func cycleBehavior(_ d: Int) { behavior = Behavior(rawValue: wrap(behavior.rawValue + d, Behavior.allCases.count)) ?? behavior }
     func shiftRoot(_ d: Int) { rootPc = wrap(rootPc + d, 12) }
-    func toggleBehavior() { behavior = behavior == .spring ? .latch : .spring }
     func changeVolume(_ d: Int) { volume = min(10, max(1, volume + d)) }
     func changeBrightness(_ d: Int) { brightness = min(10, max(1, brightness + d)) }
+    func changeBloom(_ d: Int) { bloom = min(10, max(0, bloom + d)) }
+    func changeChorus(_ d: Int) { chorus = min(10, max(0, chorus + d)) }
+    func changeTensionBright(_ d: Int) { tensionBright = min(10, max(0, tensionBright + d)) }
+    func changeDriftTime(_ d: Int) { driftTime = min(10, max(1, driftTime + d)) }
     func changeReach(_ d: Int) { reach = min(10, max(1, reach + d)) }
 
     // MARK: Speech and keys
@@ -240,8 +324,11 @@ final class Conductor: ObservableObject {
         case "m":
             cycleMode(1)
             speak(mode.name)
+        case "n":
+            cycleSound(1)
+            speak(sound.name)
         case "l":
-            toggleBehavior()
+            cycleBehavior(1)
             speak(behavior.name)
         case "]":
             shiftRoot(1)

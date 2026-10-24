@@ -13,12 +13,26 @@ enum HarmonyMode: Int, CaseIterable {
 }
 
 enum Behavior: Int, CaseIterable {
-    case spring, latch
+    case spring, latch, drift
 
     var name: String {
         switch self {
         case .spring: return "Spring back"
         case .latch: return "Latch"
+        case .drift: return "Drift"
+        }
+    }
+}
+
+enum SoundType: Int, CaseIterable {
+    case classic, warm, choir, glass
+
+    var name: String {
+        switch self {
+        case .classic: return "Classic"
+        case .warm: return "Warm pad"
+        case .choir: return "Choir"
+        case .glass: return "Glass"
         }
     }
 }

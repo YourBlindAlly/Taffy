@@ -1,1 +1,1 @@
-First build of Taffy. Touch the screen and hold: that spot is the center of an elastic circle. Stretch away from it in different directions and the chord changes one note at a time. Open Settings for harmony mode, scale, root and sound.
+Taffy now has four sounds (Classic, Warm pad, Choir, Glass), a slow bloom at the start of each note, a chorus, and a Drift option for what happens when you let go. Find them in Settings.

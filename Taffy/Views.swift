@@ -73,9 +73,21 @@ struct SettingsRows: View {
             AdjustableRow(title: "Root note", value: PitchNames.spoken[conductor.rootPc],
                           onIncrement: { conductor.shiftRoot(1) }, onDecrement: { conductor.shiftRoot(-1) })
             AdjustableRow(title: "After release", value: conductor.behavior.name,
-                          onIncrement: { conductor.toggleBehavior() }, onDecrement: { conductor.toggleBehavior() })
+                          onIncrement: { conductor.cycleBehavior(1) }, onDecrement: { conductor.cycleBehavior(-1) })
+            AdjustableRow(title: "Drift time", value: "\(conductor.driftTime)",
+                          onIncrement: { conductor.changeDriftTime(1) }, onDecrement: { conductor.changeDriftTime(-1) })
             AdjustableRow(title: "Stretch distance", value: "\(conductor.reach)",
                           onIncrement: { conductor.changeReach(1) }, onDecrement: { conductor.changeReach(-1) })
+        }
+        Section {
+            AdjustableRow(title: "Sound", value: conductor.sound.name,
+                          onIncrement: { conductor.cycleSound(1) }, onDecrement: { conductor.cycleSound(-1) })
+            AdjustableRow(title: "Bloom", value: "\(conductor.bloom)",
+                          onIncrement: { conductor.changeBloom(1) }, onDecrement: { conductor.changeBloom(-1) })
+            AdjustableRow(title: "Chorus", value: "\(conductor.chorus)",
+                          onIncrement: { conductor.changeChorus(1) }, onDecrement: { conductor.changeChorus(-1) })
+            AdjustableRow(title: "Tension brightness", value: "\(conductor.tensionBright)",
+                          onIncrement: { conductor.changeTensionBright(1) }, onDecrement: { conductor.changeTensionBright(-1) })
             AdjustableRow(title: "Brightness", value: "\(conductor.brightness)",
                           onIncrement: { conductor.changeBrightness(1) }, onDecrement: { conductor.changeBrightness(-1) })
             AdjustableRow(title: "Volume", value: "\(conductor.volume)",
