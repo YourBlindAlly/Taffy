@@ -24,7 +24,8 @@ final class Synth {
     private var source: AVAudioSourceNode?
 
     // 0 gate, 1 tension, 2 brightness, 3 master, 4 glide seconds, 5 jump request,
-    // 6 sound, 7 bloom seconds, 8 chorus amount, 9 tension amount
+    // 6 sound, 7 bloom seconds, 8 chorus amount, 9 stretch brightens, 10 wave position 0-3,
+    // 11 pulse width, 12 release time constant, 13 stretch detune, 14 stretch wave morph, 15 stretch vowel
     private let params = UnsafeMutablePointer<Float>.allocate(capacity: 16)
     private let target = UnsafeMutablePointer<Float>.allocate(capacity: 4)
     private let cur = UnsafeMutablePointer<Float>.allocate(capacity: 4)
@@ -48,6 +49,12 @@ final class Synth {
         params[7] = 1.2
         params[8] = 0.4
         params[9] = 1.0
+        params[10] = 2
+        params[11] = 0.5
+        params[12] = 0.65
+        params[13] = 1.0
+        params[14] = 0
+        params[15] = 0
         target.initialize(repeating: 60, count: 4)
         cur.initialize(repeating: 60, count: 4)
         lp1.initialize(repeating: 0, count: 4)
@@ -112,6 +119,12 @@ final class Synth {
     func setBloom(_ seconds: Double) { params[7] = Float(max(0, min(6, seconds))) }
     func setChorus(_ c: Double) { params[8] = Float(max(0, min(1, c))) }
     func setTensionAmount(_ a: Double) { params[9] = Float(max(0, min(1, a))) }
+    func setWave(_ w: Double) { params[10] = Float(max(0, min(3, w))) }
+    func setPulseWidth(_ w: Double) { params[11] = Float(max(0.05, min(0.95, w))) }
+    func setReleaseTime(_ seconds: Double) { params[12] = Float(max(0.02, min(4, seconds))) }
+    func setDetuneAmount(_ a: Double) { params[13] = Float(max(0, min(1, a))) }
+    func setMorphAmount(_ a: Double) { params[14] = Float(max(0, min(1, a))) }
+    func setVowelAmount(_ a: Double) { params[15] = Float(max(0, min(1, a))) }
 
     /// Absolute MIDI note numbers for the four voices. jump moves straight there if the pad is silent.
     func setNotes(_ notes: [Double], jump: Bool) {
@@ -128,10 +141,42 @@ final class Synth {
         let srF: Float = Float(sr)
         let twoPi: Float = 2 * Float.pi
 
+        func osc(_ ph: Double, _ dt: Double, _ pw: Double, _ w0: Float, _ w1: Float, _ w2: Float, _ w3: Float) -> Float {
+            var out: Float = 0
+            if w0 > 0.001 {
+                out += w0 * 0.8 * sinf(twoPi * Float(ph))
+            }
+            if w1 > 0.001 {
+                var q: Double = ph + 0.75
+                if q >= 1 { q -= 1 }
+                out += w1 * (4 * abs(Float(q) - 0.5) - 1)
+            }
+            if w2 > 0.001 {
+                out += w2 * Float(polyBlepSaw(ph, dt))
+            }
+            if w3 > 0.001 {
+                var p2: Double = ph + pw
+                if p2 >= 1 { p2 -= 1 }
+                let sq: Double = polyBlepSaw(ph, dt) - polyBlepSaw(p2, dt)
+                out += w3 * 0.6 * Float(sq)
+            }
+            return out
+        }
+
         func render(_ n: Int, _ outL: UnsafeMutablePointer<Float>, _ outR: UnsafeMutablePointer<Float>) {
             let gate: Float = params[0]
             let tAmt: Float = params[9]
-            let tension: Float = params[1] * tAmt
+            let tensionRaw: Float = params[1]
+            let tension: Float = tensionRaw * tAmt
+            let wavePos: Float = min(3, max(0, params[10] + params[14] * tensionRaw * 1.5))
+            let pulseW: Double = Double(params[11])
+            let releaseTc: Float = params[12]
+            let detAmt: Float = params[13]
+            let vowelAmt: Float = params[15]
+            let w0: Float = max(0, 1 - abs(wavePos - 0))
+            let w1: Float = max(0, 1 - abs(wavePos - 1))
+            let w2: Float = max(0, 1 - abs(wavePos - 2))
+            let w3: Float = max(0, 1 - abs(wavePos - 3))
             let bright: Float = params[2]
             let master: Float = params[3]
             let glide: Float = params[4]
@@ -161,7 +206,7 @@ final class Synth {
             let slew: Float = 1 - expf(-1 / (glide * srF))
             let attackTc: Float = 0.06 + 0.22 * bloomSec
             let attack: Float = 1 - expf(-1 / (attackTc * srF))
-            let release: Float = 1 - expf(-1 / (0.7 * srF))
+            let release: Float = 1 - expf(-1 / (releaseTc * srF))
             let envCoef: Float = gate > 0.5 ? attack : release
             let envTarget: Float = gate > 0.5 ? 1 : 0
             let bloomTc: Float = max(0.05, bloomSec) / 3
@@ -169,7 +214,7 @@ final class Synth {
             let bloomDown: Float = 1 - expf(-1 / (1.5 * srF))
             let bloomCoef: Float = gate > 0.5 ? bloomUp : bloomDown
             let bloomAmt: Float = min(1, bloomSec)
-            let detuneF: Float = (detBase + detRange * tension) * 0.000578
+            let detuneF: Float = (detBase + detRange * tensionRaw * detAmt) * 0.000578
             let detune: Double = Double(detuneF)
             let up: Double = 1 + detune
             let down: Double = 1 - detune
@@ -206,7 +251,7 @@ final class Synth {
                 let nz: Float = Float(Int32(bitPattern: rng)) / 2147483648.0
 
                 // choir vowel: ooh at the start, opening towards ahh as it blooms
-                let open: Float = min(1, max(0, bloom * 0.85 + 0.15 * (slow * 0.5 + 0.5)))
+                let open: Float = min(1, max(0, bloom * 0.85 + 0.15 * (slow * 0.5 + 0.5) + 0.5 * vowelAmt * tensionRaw))
                 let f1: Float = 2 * sinf(Float.pi * (300 + 500 * open) / srF)
                 let f2: Float = 2 * sinf(Float.pi * (870 + 280 * open) / srF)
                 let f3: Float = 2 * sinf(Float.pi * (2240 + 660 * open) / srF)
@@ -228,9 +273,9 @@ final class Synth {
                     let level: Float = v == 0 ? 1.0 : (v == 3 ? 0.7 : 0.85)
 
                     if sound == 2 {
-                        let s1: Double = polyBlepSaw(ph1[v], inc1)
-                        let s2: Double = polyBlepSaw(ph2[v], inc2)
-                        let x: Float = Float(0.5 * (s1 + s2)) + 0.05 * nz
+                        let s1: Float = osc(ph1[v], inc1, pulseW, w0, w1, w2, w3)
+                        let s2: Float = osc(ph2[v], inc2, pulseW, w0, w1, w2, w3)
+                        let x: Float = 0.5 * (s1 + s2) + 0.05 * nz
                         lp1[v] += a * (x - lp1[v])
                         let xf: Float = lp1[v]
                         let i0: Int = v * 6
@@ -256,11 +301,11 @@ final class Synth {
                         if sound == 1 {
                             ph3[v] += freq * 0.5 / sr
                             if ph3[v] >= 1 { ph3[v] -= 1 }
-                            let s1: Double = polyBlepSaw(ph1[v], inc1)
-                            let s2: Double = polyBlepSaw(ph2[v], inc2)
+                            let s1: Float = osc(ph1[v], inc1, pulseW, w0, w1, w2, w3)
+                            let s2: Float = osc(ph2[v], inc2, pulseW, w0, w1, w2, w3)
                             let tri: Float = 4 * abs(Float(ph1[v]) - 0.5) - 1
                             let sub: Float = sinf(twoPi * Float(ph3[v]))
-                            let sawPart: Float = 0.35 * (Float(s1) + Float(s2))
+                            let sawPart: Float = 0.35 * (s1 + s2)
                             x = sawPart + 0.3 * tri + 0.25 * sub
                         } else if sound == 3 {
                             let p1: Float = Float(ph1[v])
@@ -272,9 +317,9 @@ final class Synth {
                             let a3: Float = 0.6 * sinf(twoPi * p2) + 0.3 * sinf(2 * twoPi * p2)
                             x = (a1 + a2 + a3) * 0.4
                         } else {
-                            let s1: Double = polyBlepSaw(ph1[v], inc1)
-                            let s2: Double = polyBlepSaw(ph2[v], inc2)
-                            x = Float(0.5 * (s1 + s2))
+                            let s1: Float = osc(ph1[v], inc1, pulseW, w0, w1, w2, w3)
+                            let s2: Float = osc(ph2[v], inc2, pulseW, w0, w1, w2, w3)
+                            x = 0.5 * (s1 + s2)
                         }
                         lp1[v] += a * (x - lp1[v])
                         lp2[v] += a * (lp1[v] - lp2[v])

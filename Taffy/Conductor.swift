@@ -21,6 +21,12 @@ final class Conductor: ObservableObject {
     @Published var bloom: Int = 3 { didSet { applyAudioSettings(); save() } }
     @Published var chorus: Int = 4 { didSet { applyAudioSettings(); save() } }
     @Published var tensionBright: Int = 10 { didSet { applyAudioSettings(); save() } }
+    @Published var wave: Int = 8 { didSet { applyAudioSettings(); save() } }
+    @Published var pulseWidth: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var release: Int = 7 { didSet { applyAudioSettings(); save() } }
+    @Published var stretchDetune: Int = 10 { didSet { applyAudioSettings(); save() } }
+    @Published var stretchWave: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var stretchVowel: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var driftTime: Int = 5 { didSet { save() } }
     @Published var reach: Int = 5 { didSet { save() } }
     @Published var viz = Viz()
@@ -69,6 +75,12 @@ final class Conductor: ObservableObject {
         bloom = number("bloom", 3, 0, 10)
         chorus = number("chorus", 4, 0, 10)
         tensionBright = number("tensionBright", 10, 0, 10)
+        wave = number("wave", 8, 0, 12)
+        pulseWidth = number("pulseWidth", 5, 1, 9)
+        release = number("release", 7, 0, 10)
+        stretchDetune = number("stretchDetune", 10, 0, 10)
+        stretchWave = number("stretchWave", 0, 0, 10)
+        stretchVowel = number("stretchVowel", 0, 0, 10)
         driftTime = number("driftTime", 5, 1, 10)
         reach = number("reach", 5, 1, 10)
         homeMinor = scale.tonicIsMinor
@@ -87,6 +99,12 @@ final class Conductor: ObservableObject {
         d.set(bloom, forKey: "bloom")
         d.set(chorus, forKey: "chorus")
         d.set(tensionBright, forKey: "tensionBright")
+        d.set(wave, forKey: "wave")
+        d.set(pulseWidth, forKey: "pulseWidth")
+        d.set(release, forKey: "release")
+        d.set(stretchDetune, forKey: "stretchDetune")
+        d.set(stretchWave, forKey: "stretchWave")
+        d.set(stretchVowel, forKey: "stretchVowel")
         d.set(driftTime, forKey: "driftTime")
         d.set(reach, forKey: "reach")
     }
@@ -99,6 +117,20 @@ final class Conductor: ObservableObject {
         synth.setBloom(Double(bloom) * 0.4)
         synth.setChorus(Double(chorus) / 10.0)
         synth.setTensionAmount(Double(tensionBright) / 10.0)
+        synth.setWave(Double(wave) / 4.0)
+        synth.setPulseWidth(Double(pulseWidth) / 10.0)
+        synth.setReleaseTime(0.03 * pow(1.55, Double(release)))
+        synth.setDetuneAmount(Double(stretchDetune) / 10.0)
+        synth.setMorphAmount(Double(stretchWave) / 10.0)
+        synth.setVowelAmount(Double(stretchVowel) / 10.0)
+    }
+
+    var waveName: String {
+        let names = ["Sine", "Triangle", "Saw", "Pulse"]
+        let k = wave / 4
+        let r = wave % 4
+        if r == 0 { return names[k] }
+        return "\(names[k]) toward \(names[k + 1]), \(r) of 4"
     }
 
     func startAudio() { synth.start() }
@@ -298,6 +330,12 @@ final class Conductor: ObservableObject {
     func changeBloom(_ d: Int) { bloom = min(10, max(0, bloom + d)) }
     func changeChorus(_ d: Int) { chorus = min(10, max(0, chorus + d)) }
     func changeTensionBright(_ d: Int) { tensionBright = min(10, max(0, tensionBright + d)) }
+    func changeWave(_ d: Int) { wave = min(12, max(0, wave + d)) }
+    func changePulseWidth(_ d: Int) { pulseWidth = min(9, max(1, pulseWidth + d)) }
+    func changeRelease(_ d: Int) { release = min(10, max(0, release + d)) }
+    func changeStretchDetune(_ d: Int) { stretchDetune = min(10, max(0, stretchDetune + d)) }
+    func changeStretchWave(_ d: Int) { stretchWave = min(10, max(0, stretchWave + d)) }
+    func changeStretchVowel(_ d: Int) { stretchVowel = min(10, max(0, stretchVowel + d)) }
     func changeDriftTime(_ d: Int) { driftTime = min(10, max(1, driftTime + d)) }
     func changeReach(_ d: Int) { reach = min(10, max(1, reach + d)) }
 

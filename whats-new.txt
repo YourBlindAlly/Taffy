@@ -1,1 +1,1 @@
-Taffy now has four sounds (Classic, Warm pad, Choir, Glass), a slow bloom at the start of each note, a chorus, and a Drift option for what happens when you let go. Find them in Settings.
+New in Settings: a Wave control (sine, triangle, saw, pulse and the blends between), Pulse width, a Release time, and four Stretch settings that choose what stretching changes: brightness, detune, wave shape and the choir vowel.
