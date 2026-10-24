@@ -33,3 +33,6 @@ Bundle ID com.yourblindally.taffy. Ad Hoc via the shared bucket pipeline (see io
 Sounds (Classic, Warm pad, Choir, Glass), Wave morph (sine, triangle, saw, pulse) with Pulse width, Bloom, stereo Chorus, Release, Drift after release, four Stretch routings (brightness, detune, wave morph, vowel).
 Second finger flick up/down = inversion (-2..2, sticky, reset with r; Locked keeps the bass on the drone root). Keys i / k also invert.
 Left edge strip (40 pt): touch there and slide up/down = octave-up layer amount (absolute, top = full, selection haptic every 10%). Octave voices are eight-voice synth copies (+12) for the top note, top two, or all; the amount can also fade in with bloom or stretch (settings). Second-finger tap is reserved for rhythm (not built).
+
+## Ideas backlog (Rusty wants these explored later, none started)
+One-finger voice stepping path style (pull right = top note up a scale step per ring, left = bass down, others step third/fifth); three-finger mode where each finger is a voice moving by scale degree; chord-degree sliding on an edge; independent bass (slash chords); melody finger; strum/arpeggio; extension stacking; pinch spread; resolution on release; second-finger tap = rhythm. Also: bipolar bloom and stretch (start bright, get darker).
