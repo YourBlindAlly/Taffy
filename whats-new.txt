@@ -1,0 +1,1 @@
+First build of Taffy. Touch the screen and hold: that spot is the center of an elastic circle. Stretch away from it in different directions and the chord changes one note at a time. Open Settings for harmony mode, scale, root and sound.

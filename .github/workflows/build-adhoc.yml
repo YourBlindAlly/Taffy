@@ -1,0 +1,20 @@
+name: Build and publish ad hoc
+
+# Manual for now. Once the secrets and APPLE_TEAM_ID variable are set and a
+# first build succeeds, add a push trigger here.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    uses: YourBlindAlly/bucket/.github/workflows/build-adhoc.yml@main
+    with:
+      app_name: Taffy
+      scheme: Taffy
+      bundle_id: com.yourblindally.taffy
+      team_id: ${{ vars.APPLE_TEAM_ID }}
+    secrets:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      BUCKET_TOKEN: ${{ secrets.BUCKET_TOKEN }}

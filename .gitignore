@@ -1,0 +1,9 @@
+builds/
+build/
+*.xcodeproj
+Payload/
+*.ipa
+setup-secrets.bat
+pick-p8.ps1
+register-devices.bat
+register-devices.ps1

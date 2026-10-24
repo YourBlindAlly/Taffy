@@ -1,0 +1,30 @@
+# Taffy
+
+Elastic-circle chord instrument for iPhone (SwiftUI, iOS 17). Rusty is blind: the sound and haptics carry the information; the circle is for sighted listeners.
+
+## Status (2026-10-24)
+First code written on Windows with no Swift toolchain, so it has NEVER been compiled. First step on a Mac runner: build and fix compile errors. Not yet in a GitHub repo.
+
+## How it plays
+Touch = center of the circle. Distance from the center in units (about 12% of the screen's short side, scaled by "Stretch distance") = number of steps 0-4. Direction (six 60-degree sectors) picks the path. Each step moves exactly one voice. Voices: 0 bass, 1 third, 2 fifth, 3 top (starts an octave above the bass).
+
+Sectors: east bright, north-east relative (Tonnetz R then L), north-west open/suspended, west dark, south-west tension, south-east leading-tone. Screen "north" is up.
+
+Harmony modes: Locked (root pinned, paths in scale degrees of the chosen mode, so every chord is diatonic over the drone), Wander (chromatic paths, quantized, root can move when "Latch" is on), Free (same paths, continuous glide, no quantizing). Snapping is a 50 ms slew; Free is 20 ms continuous.
+Latch commits the held chord as the new home on release (Wander/Free re-voice it as a triad and may change the root). Reset: key r or the settings button.
+
+Path tables live in `Taffy/Harmony.swift` (`PathTables`). `python -I tools/check_paths.py` reads them from that file and prints the chord at every step; keep each step in the plain `[voice, delta]` form so it still parses. The tables are a first draft to tune by ear.
+
+## Controls without the screen
+Hardware keyboard / Hable (handled in `SurfaceView.pressesBegan`): s or Escape settings, m harmony mode, l spring/latch, [ ] root down/up, , . scale prev/next, r reset home, c speak chord, - = volume. VoiceOver two-finger scrub also opens settings. Settings are adjustable rows (swipe up/down).
+
+## Unverified on device (check first)
+- `.allowsDirectInteraction` lets the first touch through with VoiceOver on; does the Z scrub still fire?
+- Do Hable keys arrive via `pressesBegan` (needs the surface to be first responder).
+- `.mixWithOthers` playback alongside a drone app; background audio.
+- Audio glitches/CPU on iPhone 11 and SE 2; the pad's loudness and tone.
+
+## Later
+Second hand's circle, finger count picks starting chord, tap rhythm / arpeggio, MIDI in for root, MIDI out (MPE), more scales, drift mode.
+
+Bundle ID com.yourblindally.taffy. Ad Hoc via the shared bucket pipeline (see ios-signing-tools/README.md): repo secrets + APPLE_TEAM_ID variable needed.
