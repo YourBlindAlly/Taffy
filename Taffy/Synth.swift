@@ -31,6 +31,8 @@ final class Synth {
     // 11 pulse width, 12 release time constant, 13 stretch detune, 14 stretch wave morph, 15 stretch vowel,
     // 16 octave manual, 17 octave from bloom, 18 octave from stretch, 19 octave voices (0 top, 1 top two, 2 all), 20 octave level,
     // 21 choir vowel set, 22 mono output, 23 stereo spread, 24 press (finger contact growth 0-1), 25 sweep rate Hz,
+    // 26 bass trigger request, 27 bass velocity, 28 pulse interval seconds (0 = off), 29 pulse re-phase request,
+    // 30 bass note (MIDI), 31 bass sound (0 pluck, 1 synth), 60 bass level, 61 bass decay seconds, 62 pump amount,
     // 32...59 modulation amounts (normalised -1...1), index 32 + destination * 4 + source.
     // destinations: 0 brightness, 1 wave, 2 pulse width, 3 detune, 4 vowel, 5 octave layer, 6 chorus.
     // sources: 0 bloom, 1 stretch, 2 press, 3 slow sweep.
@@ -51,6 +53,8 @@ final class Synth {
     private let noise = UnsafeMutablePointer<UInt32>.allocate(capacity: 1)
     private let delay = UnsafeMutablePointer<Float>.allocate(capacity: chorusSize)
     private let delayW = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+    private let bassF = UnsafeMutablePointer<Float>.allocate(capacity: 16)   // 0 attack, 1 decay env, 2 filter env, 3 lp1, 4 lp2, 5 pitch, 6 pump env
+    private let bassD = UnsafeMutablePointer<Double>.allocate(capacity: 4)   // 0 phase, 1 sub phase, 2 samples to next pulse
 
     init() {
         params.initialize(repeating: 0, count: 64)
@@ -69,6 +73,10 @@ final class Synth {
         params[20] = 0.6
         params[23] = 0.5
         params[25] = 0.16
+        params[27] = 0.9
+        params[30] = 36
+        params[60] = 0.4
+        params[61] = 0.3
         target.initialize(repeating: 60, count: 8)
         cur.initialize(repeating: 60, count: 8)
         lp1.initialize(repeating: 0, count: 8)
@@ -85,6 +93,8 @@ final class Synth {
         noise.initialize(to: 12345)
         delay.initialize(repeating: 0, count: chorusSize)
         delayW.initialize(to: 0)
+        bassF.initialize(repeating: 0, count: 16)
+        bassD.initialize(repeating: 0, count: 4)
 
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -168,6 +178,19 @@ final class Synth {
     func setPulseWidth(_ w: Double) { params[11] = Float(max(0.05, min(0.95, w))) }
     func setReleaseTime(_ seconds: Double) { params[12] = Float(max(0.02, min(4, seconds))) }
     func setOctaveManual(_ a: Double) { params[16] = Float(max(0, min(1, a))) }
+    func setBassNote(_ n: Double) { params[30] = Float(n) }
+    func setBassKind(_ k: Int) { params[31] = Float(k) }
+    func setBassLevel(_ a: Double) { params[60] = Float(max(0, min(1, a))) }
+    func setBassDecay(_ seconds: Double) { params[61] = Float(max(0.03, min(3, seconds))) }
+    func setPump(_ a: Double) { params[62] = Float(max(0, min(1, a))) }
+    func setPulse(interval: Double, rephase: Bool) {
+        params[28] = Float(max(0, interval))
+        if rephase { params[29] = 1 }
+    }
+    func triggerBass(velocity: Double) {
+        params[27] = Float(max(0.1, min(1, velocity)))
+        params[26] = 1
+    }
     func setPress(_ a: Double) { params[24] = Float(max(0, min(1, a))) }
     func setSweepHz(_ hz: Double) { params[25] = Float(max(0.01, min(8, hz))) }
 
@@ -196,6 +219,7 @@ final class Synth {
         let panL = self.panL, panR = self.panR
         let envState = self.envState, lfo = self.lfo, noise = self.noise
         let delay = self.delay, delayW = self.delayW
+        let bassF = self.bassF, bassD = self.bassD
         let srF: Float = Float(sr)
         let twoPi: Float = 2 * Float.pi
 
@@ -247,6 +271,35 @@ final class Synth {
             let chorusBase: Float = params[8]
             let choirVowel: Int = Int(params[21])
             let isMono: Bool = params[22] > 0.5
+            let pulseSec: Float = params[28]
+            let bassKind: Int = Int(params[31])
+            let bassLevel: Float = params[60]
+            let bassDecayTc: Float = max(0.03, params[61])
+            let pumpAmt: Float = params[62]
+            let intervalSamples: Double = Double(pulseSec) * sr
+            var pendingFire: Bool = false
+            if params[26] > 0.5 {
+                params[26] = 0
+                pendingFire = true
+                if params[29] > 0.5 {
+                    params[29] = 0
+                    bassD[2] = intervalSamples
+                }
+            }
+            let bDecayCoef: Float = expf(-1 / (bassDecayTc * srF))
+            let bFilterCoef: Float = expf(-1 / (0.07 * srF))
+            let pumpCoef: Float = expf(-1 / (0.12 * srF))
+            let atkInc: Float = 1 / (0.003 * srF)
+            var atkPos: Float = bassF[0]
+            var dEnv: Float = bassF[1]
+            var fEnvB: Float = bassF[2]
+            var bl1: Float = bassF[3]
+            var bl2: Float = bassF[4]
+            var pitchB: Float = bassF[5]
+            var pumpEnv: Float = bassF[6]
+            var bPh: Double = bassD[0]
+            var bSub: Double = bassD[1]
+            var bCount: Double = bassD[2]
             if params[5] > 0.5 {
                 params[5] = 0
                 if envState[0] < 0.02 {
@@ -565,8 +618,9 @@ final class Synth {
                     mixR += vOut * panR[v]
                 }
 
-                let dryL: Float = tanhf(mixL * trim * env * master)
-                let dryR: Float = tanhf(mixR * trim * env * master)
+                let duck: Float = 1 - pumpAmt * pumpEnv
+                let dryL: Float = tanhf(mixL * trim * env * master * duck)
+                let dryR: Float = tanhf(mixR * trim * env * master * duck)
                 let mono: Float = 0.5 * (dryL + dryR)
 
                 delay[w] = mono
@@ -604,10 +658,70 @@ final class Synth {
                     left = mono
                     right = mono
                 }
-                outL[i] = left
-                outR[i] = right
+
+                // bass pulse: sample-accurate beat, then a soft plucked or synth bass note
+                var fire: Bool = pendingFire
+                pendingFire = false
+                if pulseSec > 0.01 {
+                    bCount -= 1
+                    if bCount <= 0 {
+                        fire = true
+                        bCount += intervalSamples
+                    }
+                }
+                if fire {
+                    pitchB = params[30]
+                    atkPos = 0
+                    dEnv = params[27]
+                    fEnvB = 1
+                    pumpEnv = 1
+                    bPh = 0
+                    bSub = 0
+                }
+                atkPos = min(1, atkPos + atkInc)
+                dEnv *= bDecayCoef
+                fEnvB *= bFilterCoef
+                pumpEnv *= pumpCoef
+                var bassS: Float = 0
+                if dEnv > 0.0003 {
+                    let fq: Double = Double(440 * exp2f((pitchB - 69) / 12))
+                    let bInc: Double = fq / sr
+                    bPh += bInc
+                    if bPh >= 1 { bPh -= 1 }
+                    bSub += bInc * 0.5
+                    if bSub >= 1 { bSub -= 1 }
+                    let sawB: Float = Float(polyBlepSaw(bPh, bInc))
+                    var bx: Float = 0
+                    var bCut: Float = 0
+                    if bassKind == 1 {
+                        bx = 0.5 * sawB + 0.45 * sinf(twoPi * Float(bSub))
+                        bCut = 220 + 2400 * fEnvB
+                    } else {
+                        let sn: Float = sinf(twoPi * Float(bPh))
+                        let sn2: Float = sinf(2 * twoPi * Float(bPh))
+                        bx = 0.8 * sn + 0.3 * sawB * fEnvB + 0.1 * sn2
+                        bCut = 180 + 1600 * fEnvB
+                    }
+                    let ba: Float = 1 - expf(-twoPi * min(bCut, 0.45 * srF) / srF)
+                    bl1 += ba * (bx - bl1)
+                    bl2 += ba * (bl1 - bl2)
+                    bassS = bl2 * dEnv * atkPos * bassLevel * 0.7
+                }
+
+                outL[i] = left + bassS
+                outR[i] = right + bassS
                 w = (w + 1) & mask
             }
+            bassF[0] = atkPos
+            bassF[1] = dEnv
+            bassF[2] = fEnvB
+            bassF[3] = bl1
+            bassF[4] = bl2
+            bassF[5] = pitchB
+            bassF[6] = pumpEnv
+            bassD[0] = bPh
+            bassD[1] = bSub
+            bassD[2] = bCount
             envState[0] = env
             envState[1] = bloom
             envState[2] = octSmooth

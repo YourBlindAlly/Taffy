@@ -9,6 +9,7 @@ final class SurfaceView: UIView {
     private var flickStart = CGPoint.zero
     private var flickTime: TimeInterval = 0
     private var flickFired = false
+    private var flickMoved: CGFloat = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -48,6 +49,7 @@ final class SurfaceView: UIView {
                 flickStart = p
                 flickTime = t.timestamp
                 flickFired = false
+                flickMoved = 0
             }
         }
     }
@@ -59,10 +61,11 @@ final class SurfaceView: UIView {
                 conductor?.touchMoved(to: p, radius: Double(t.majorRadius))
             } else if t === edgeTouch {
                 conductor?.edgeMoved(y: p.y, height: bounds.height)
-            } else if t === flickTouch && !flickFired {
+            } else if t === flickTouch {
                 let dx = p.x - flickStart.x
                 let dy = p.y - flickStart.y
-                if abs(dy) > 36 && abs(dy) > abs(dx) * 1.2 {
+                flickMoved = max(flickMoved, hypot(dx, dy))
+                if !flickFired && abs(dy) > 36 && abs(dy) > abs(dx) * 1.2 {
                     flickFired = true
                     conductor?.flick(up: dy < 0)
                 }
@@ -86,6 +89,10 @@ final class SurfaceView: UIView {
             } else if t === edgeTouch {
                 edgeTouch = nil
             } else if t === flickTouch {
+                let quick = t.timestamp - flickTime < 0.22
+                if quick && !flickFired && flickMoved < 16 {
+                    conductor?.secondTap(time: t.timestamp)
+                }
                 flickTouch = nil
             }
         }

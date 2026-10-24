@@ -128,6 +128,22 @@ struct SettingsRows: View {
             Button("Modulation: factory settings") { conductor.factoryMods() }
             Button("Modulation: all off") { conductor.clearMods() }
         }
+        Section(header: Text("Bass pulse")) {
+            AdjustableRow(title: "Pulse tempo", value: conductor.pulseText,
+                          onIncrement: { conductor.nudgePulse(1) }, onDecrement: { conductor.nudgePulse(-1) })
+            AdjustableRow(title: "Bass sound", value: conductor.bassSound == 0 ? "Plucked" : "Synth",
+                          onIncrement: { conductor.cycleBassSound(1) }, onDecrement: { conductor.cycleBassSound(-1) })
+            AdjustableRow(title: "Bass level", value: "\(conductor.bassLevel)",
+                          onIncrement: { conductor.changeBassLevel(1) }, onDecrement: { conductor.changeBassLevel(-1) })
+            AdjustableRow(title: "Bass octave", value: conductor.bassOctaveName,
+                          onIncrement: { conductor.changeBassOctave(1) }, onDecrement: { conductor.changeBassOctave(-1) })
+            AdjustableRow(title: "Bass decay", value: "\(conductor.bassDecay)",
+                          onIncrement: { conductor.changeBassDecay(1) }, onDecrement: { conductor.changeBassDecay(-1) })
+            AdjustableRow(title: "Pump", value: "\(conductor.pump)",
+                          onIncrement: { conductor.changePump(1) }, onDecrement: { conductor.changePump(-1) })
+            AdjustableRow(title: "Pulse after release", value: conductor.bassStay ? "Keeps going" : "Stops",
+                          onIncrement: { conductor.toggleBassStay(1) }, onDecrement: { conductor.toggleBassStay(-1) })
+        }
         Section {
             AdjustableRow(title: "Octave notes", value: conductor.octVoicesName,
                           onIncrement: { conductor.cycleOctVoices(1) }, onDecrement: { conductor.cycleOctVoices(-1) })

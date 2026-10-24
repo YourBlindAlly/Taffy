@@ -35,6 +35,13 @@ final class Conductor: ObservableObject {
     @Published var audition = false
     @Published var auditionStretch = 0
     @Published var auditionPress = 0
+    @Published var bassSound: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var bassLevel: Int = 4 { didSet { applyAudioSettings(); save() } }
+    @Published var bassOctave: Int = 1 { didSet { save() } }
+    @Published var bassDecay: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var pump: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var bassStay: Bool = false { didSet { save() } }
+    @Published var pulseBPM: Int = 0
     @Published var octaveManual = 0.0
     @Published var inversion = 0
     @Published var viz = Viz()
@@ -75,6 +82,9 @@ final class Conductor: ObservableObject {
     private var curT = 0.0
     private var curFinger = CGPoint.zero
     private var lastBucket = 0
+    private var lastBPM = 110
+    private var tapTimes: [TimeInterval] = []
+    private var pulseFromTap = false
     private var radiusBase = 10.0
     private var radiusEMA = 10.0
     private var radiusSamples = 0
@@ -124,6 +134,13 @@ final class Conductor: ObservableObject {
         driftTime = number("driftTime", 5, 1, 10)
         reach = number("reach", 5, 1, 10)
         sweepSpeed = number("sweepSpeed", 4, 1, 10)
+        bassSound = number("bassSound", 0, 0, 1)
+        bassLevel = number("bassLevel", 4, 0, 10)
+        bassOctave = number("bassOctave", 1, 0, 2)
+        bassDecay = number("bassDecay", 5, 1, 10)
+        pump = number("pump", 0, 0, 10)
+        bassStay = number("bassStay", 0, 0, 1) == 1
+        lastBPM = number("lastBPM", 110, 40, 220)
         if let saved = d.array(forKey: "modMatrix") as? [Int], saved.count == 28 {
             mod = saved
         } else {
@@ -157,6 +174,13 @@ final class Conductor: ObservableObject {
         d.set(octVoices, forKey: "octVoices")
         d.set(mod, forKey: "modMatrix")
         d.set(sweepSpeed, forKey: "sweepSpeed")
+        d.set(bassSound, forKey: "bassSound")
+        d.set(bassLevel, forKey: "bassLevel")
+        d.set(bassOctave, forKey: "bassOctave")
+        d.set(bassDecay, forKey: "bassDecay")
+        d.set(pump, forKey: "pump")
+        d.set(bassStay ? 1 : 0, forKey: "bassStay")
+        d.set(lastBPM, forKey: "lastBPM")
         d.set(choirVowels, forKey: "choirVowels")
         d.set(spread, forKey: "spread")
         d.set(monoOut ? 1 : 0, forKey: "monoOut")
@@ -180,6 +204,10 @@ final class Conductor: ObservableObject {
         synth.setOctaveManual(octaveManual)
         synth.setModulation(mod)
         synth.setSweepHz(0.04 * pow(1.42, Double(sweepSpeed)))
+        synth.setBassKind(bassSound)
+        synth.setBassLevel(Double(bassLevel) / 10.0)
+        synth.setBassDecay(0.08 * pow(1.3, Double(bassDecay)))
+        synth.setPump(Double(pump) / 12.0)
         synth.setChoirVowels(choirVowels)
         synth.setSpread(Double(spread) / 10.0)
         synth.setMono(monoOut)
@@ -196,6 +224,7 @@ final class Conductor: ObservableObject {
     func startAudio() { synth.start() }
 
     func allNotesOff() {
+        if pulseFromTap { setPulseBPM(0) }
         stopDrift()
         active = false
         synth.setGate(false)
@@ -266,6 +295,8 @@ final class Conductor: ObservableObject {
         let v = voiced(offsets)
         synth.setNotes(v.map { rootMidi + $0 }, jump: jump)
         lastPitches = v.map { Int((rootMidi + $0).rounded()) }
+        let lowest: Double = (v.min() ?? 0) + rootMidi
+        synth.setBassNote(lowest - Double(bassOctave) * 12)
     }
 
     // MARK: Touch
@@ -344,6 +375,7 @@ final class Conductor: ObservableObject {
         guard active else { return }
         active = false
         synth.setPress(0)
+        if pulseFromTap && !bassStay && !(behavior == .drift && curT > 0.5) { setPulseBPM(0) }
         if behavior == .drift && curT > 0.5 {
             startDrift()
             return
@@ -447,6 +479,7 @@ final class Conductor: ObservableObject {
         if p >= 1 {
             stopDrift()
             synth.setGate(false)
+            if pulseFromTap && !bassStay { setPulseBPM(0) }
             viz = Viz()
             refreshIdleChord()
         }
@@ -547,6 +580,70 @@ final class Conductor: ObservableObject {
         }
     }
 
+    func secondTap(time: TimeInterval) {
+        if let last = tapTimes.last, time - last > 1.6 { tapTimes.removeAll() }
+        tapTimes.append(time)
+        if tapTimes.count > 5 { tapTimes.removeFirst() }
+        var bpm = 0
+        if tapTimes.count >= 3 {
+            var total = 0.0
+            for i in 1..<tapTimes.count { total += tapTimes[i] - tapTimes[i - 1] }
+            let avg = total / Double(tapTimes.count - 1)
+            if avg >= 0.25 && avg <= 1.2 { bpm = Int((60.0 / avg).rounded()) }
+        }
+        if bpm > 0 {
+            pulseFromTap = true
+            setPulseBPM(bpm, rephase: true)
+        }
+        synth.triggerBass(velocity: 0.9)
+    }
+
+    func setPulseBPM(_ bpm: Int, rephase: Bool = true) {
+        if bpm <= 0 {
+            pulseBPM = 0
+            pulseFromTap = false
+            synth.setPulse(interval: 0, rephase: false)
+        } else {
+            let b = min(220, max(40, bpm))
+            pulseBPM = b
+            lastBPM = b
+            synth.setPulse(interval: 60.0 / Double(b), rephase: rephase)
+            save()
+        }
+    }
+
+    func nudgePulse(_ d: Int) {
+        if pulseBPM == 0 {
+            if d > 0 { setPulseBPM(lastBPM) }
+        } else {
+            let n = pulseBPM + 2 * d
+            if n < 40 { setPulseBPM(0) } else { setPulseBPM(n, rephase: false) }
+        }
+    }
+
+    func togglePulse() {
+        pulseFromTap = false
+        setPulseBPM(pulseBPM == 0 ? lastBPM : 0)
+    }
+
+    var pulseText: String {
+        return pulseBPM == 0 ? "Off" : "\(pulseBPM) beats per minute"
+    }
+
+    var bassOctaveName: String {
+        switch bassOctave {
+        case 0: return "Same octave"
+        case 2: return "Two octaves below"
+        default: return "One octave below"
+        }
+    }
+    func cycleBassSound(_ d: Int) { bassSound = bassSound == 0 ? 1 : 0 }
+    func changeBassLevel(_ d: Int) { bassLevel = min(10, max(0, bassLevel + d)) }
+    func changeBassOctave(_ d: Int) { bassOctave = min(2, max(0, bassOctave + d)) }
+    func changeBassDecay(_ d: Int) { bassDecay = min(10, max(1, bassDecay + d)) }
+    func changePump(_ d: Int) { pump = min(10, max(0, pump + d)) }
+    func toggleBassStay(_ d: Int) { bassStay.toggle() }
+
     func changeDriftTime(_ d: Int) { driftTime = min(10, max(1, driftTime + d)) }
     func changeReach(_ d: Int) { reach = min(10, max(1, reach + d)) }
 
@@ -596,6 +693,9 @@ final class Conductor: ObservableObject {
             speak("Home")
         case "c":
             speak(chordDescription())
+        case "b":
+            togglePulse()
+            speak(pulseBPM == 0 ? "Pulse off" : "Pulse on")
         case "i":
             flick(up: true)
             speak(inversionName)
