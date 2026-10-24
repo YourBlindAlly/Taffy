@@ -1,1 +1,1 @@
-Seven new pads: Strings, Tape, Air, Organ, Harmonium, Analog pad and Sine drone. Choir has four vowel sets. New Stereo spread and an Output setting that collapses everything to true mono (chorus and spread switch off in mono so nothing phases out).
+Chorus now works in mono too: in Mono output it uses a single moving delay mixed with the dry sound, so it keeps the classic chorus shimmer and stays the same in both ears.

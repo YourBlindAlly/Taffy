@@ -39,3 +39,6 @@ One-finger voice stepping path style (pull right = top note up a scale step per 
 
 ## Added later 2026-10-24
 Sounds 4-10: Strings (4 detuned saws), Tape (wow/flutter + saturation), Air (sine + pitched breath noise), Organ (additive drawbars), Harmonium (pulse reeds + octave rank), Analog pad (saw + PWM pulse + sub), Sine drone (3 beating sines). Choir vowel sets (oo-ah, ee-ah, oh-ee, ah-oo). Per-voice stereo spread; Output Mono rewires reverb through a one-channel mixer and turns off chorus + spread so L = R exactly. Trims set by offline RMS check (/tmp sim, target RMS about 0.126 like Classic). FM layer, shimmer, slow filter drift still to do.
+
+## Rhythm layer idea (Rusty, 2026-10-24)
+The music that inspired Taffy had a rhythmic pulse made of a BASS NOTE WITH ATTACK, like a bass guitar or bass synth. For the rhythm layer: a dedicated plucked/attacked bass voice (separate from the pad), pitched on the chord's bass note (or root) an octave or two down, fired by second-finger taps / a pattern, with fast attack, short decay and a filter envelope. Chorus works in mono (single moving delay mixed with dry).

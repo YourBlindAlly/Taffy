@@ -532,10 +532,7 @@ final class Synth {
                 delay[w] = mono
                 var left: Float = dryL
                 var right: Float = dryR
-                if isMono {
-                    left = mono
-                    right = mono
-                } else if chorusAmt > 0.001 {
+                if chorusAmt > 0.001 {
                     lfo[2] += chorusInc
                     if lfo[2] >= 1 { lfo[2] -= 1 }
                     let c1: Float = sinf(twoPi * Float(lfo[2]))
@@ -555,8 +552,17 @@ final class Synth {
                     let wetL: Float = l0 + (l1 - l0) * fL
                     let wetR: Float = r0 + (r1 - r0) * fR
                     let dryMix: Float = 1 - 0.35 * chorusAmt
-                    left = dryL * dryMix + wetL * chorusAmt * 0.7
-                    right = dryR * dryMix + wetR * chorusAmt * 0.7
+                    if isMono {
+                        let blended: Float = mono * dryMix + wetL * chorusAmt * 0.7
+                        left = blended
+                        right = blended
+                    } else {
+                        left = dryL * dryMix + wetL * chorusAmt * 0.7
+                        right = dryR * dryMix + wetR * chorusAmt * 0.7
+                    }
+                } else if isMono {
+                    left = mono
+                    right = mono
                 }
                 outL[i] = left
                 outR[i] = right
