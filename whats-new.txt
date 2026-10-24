@@ -1,1 +1,1 @@
-Chorus now works in mono too: in Mono output it uses a single moving delay mixed with the dry sound, so it keeps the classic chorus shimmer and stays the same in both ears.
+The octave layer is louder and brighter now, the edge strip is wider, and a light tick tells you when your finger lands on it. Octave notes now defaults to the top two notes, level 8.

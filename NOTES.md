@@ -42,3 +42,7 @@ Sounds 4-10: Strings (4 detuned saws), Tape (wow/flutter + saturation), Air (sin
 
 ## Rhythm layer idea (Rusty, 2026-10-24)
 The music that inspired Taffy had a rhythmic pulse made of a BASS NOTE WITH ATTACK, like a bass guitar or bass synth. For the rhythm layer: a dedicated plucked/attacked bass voice (separate from the pad), pitched on the chord's bass note (or root) an octave or two down, fired by second-finger taps / a pattern, with fast attack, short decay and a filter envelope. Chorus works in mono (single moving delay mixed with dry).
+
+## Accompaniment path style idea (discussing)
+Grid: top row ii, vi, iii (up-left, up, up-right); middle row IV, I (center), V (left, center, right); down = V7. Ring 1 triad, then 7th, 9th, sus. Bass follows root with smooth voice-leading. Minor keys: relative majors above. Likely 8 sectors of 45 degrees. Build before the bass-pulse rhythm layer.
+Accompaniment decisions: 8 directions OK. Extras on down-left/down-right undecided. Suspend: second finger tap = rhythm, hold = suspend (sus2/sus4 both reachable; idea: hold then slide up = sus4, down = sus2); the quick flick stays inversion.

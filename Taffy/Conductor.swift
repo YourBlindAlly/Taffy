@@ -29,8 +29,8 @@ final class Conductor: ObservableObject {
     @Published var stretchVowel: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var driftTime: Int = 5 { didSet { save() } }
     @Published var reach: Int = 5 { didSet { save() } }
-    @Published var octVoices: Int = 0 { didSet { applyAudioSettings(); save() } }
-    @Published var octLevel: Int = 6 { didSet { applyAudioSettings(); save() } }
+    @Published var octVoices: Int = 1 { didSet { applyAudioSettings(); save() } }
+    @Published var octLevel: Int = 8 { didSet { applyAudioSettings(); save() } }
     @Published var octBloom: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var octStretch: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var choirVowels: Int = 0 { didSet { applyAudioSettings(); save() } }
@@ -40,7 +40,7 @@ final class Conductor: ObservableObject {
     @Published var inversion = 0
     @Published var viz = Viz()
 
-    static let edgeWidth: CGFloat = 40
+    static let edgeWidth: CGFloat = 56
     static let edgeTop: CGFloat = 80
     static let edgeBottom: CGFloat = 110
 
@@ -68,6 +68,7 @@ final class Conductor: ObservableObject {
     private let flickTick = UIImpactFeedbackGenerator(style: .medium)
     private let rootTick = UIImpactFeedbackGenerator(style: .heavy)
     private let edgeTick = UISelectionFeedbackGenerator()
+    private let edgeLand = UIImpactFeedbackGenerator(style: .light)
     private var edgeStep = 0
 
     // Drift state
@@ -99,11 +100,16 @@ final class Conductor: ObservableObject {
         stretchDetune = number("stretchDetune", 10, 0, 10)
         stretchWave = number("stretchWave", 0, 0, 10)
         stretchVowel = number("stretchVowel", 0, 0, 10)
-        octVoices = number("octVoices", 0, 0, 2)
+        octVoices = number("octVoices", 1, 0, 2)
         choirVowels = number("choirVowels", 0, 0, 3)
         spread = number("spread", 5, 0, 10)
         monoOut = number("monoOut", 0, 0, 1) == 1
-        octLevel = number("octLevel", 6, 1, 10)
+        octLevel = number("octLevel", 8, 1, 10)
+        if d.object(forKey: "octDefaultsV2") == nil {
+            octVoices = 1
+            octLevel = 8
+            d.set(true, forKey: "octDefaultsV2")
+        }
         octBloom = number("octBloom", 0, 0, 10)
         octStretch = number("octStretch", 0, 0, 10)
         driftTime = number("driftTime", 5, 1, 10)
@@ -350,6 +356,7 @@ final class Conductor: ObservableObject {
 
     func edgeBegan(y: CGFloat, height: CGFloat) {
         edgeTick.prepare()
+        edgeLand.impactOccurred()
         edgeMoved(y: y, height: height)
     }
 

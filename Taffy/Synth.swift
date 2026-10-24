@@ -356,6 +356,8 @@ final class Synth {
                 let rawCut: Float = baseCutT * tensionMul * cutMul
                 let cutoff: Float = min(rawCut, 0.45 * srF)
                 let a: Float = 1 - expf(-twoPi * cutoff / srF)
+                let octCut: Float = min(cutoff * 2, 0.45 * srF)
+                let aOct: Float = 1 - expf(-twoPi * octCut / srF)
 
                 rng = rng &* 1664525 &+ 1013904223
                 let nz: Float = Float(Int32(bitPattern: rng)) / 2147483648.0
@@ -381,7 +383,7 @@ final class Synth {
                         let vi: Int = v - 4
                         let included: Bool = octMask == 2 || (octMask == 1 && vi >= 2) || (octMask == 0 && vi == 3)
                         if !included { continue }
-                        inclusion = octSmooth * 0.7
+                        inclusion = octSmooth
                     }
                     let semis: Float = (cur[v] - 69) / 12
                     var freq: Double = Double(440 * exp2f(semis))
@@ -403,13 +405,14 @@ final class Synth {
                     let vm: Int = v % 4
                     let baseLevel: Float = vm == 0 ? 1.0 : (vm == 3 ? 0.7 : 0.85)
                     let level: Float = baseLevel * inclusion
+                    let aV: Float = v >= 4 ? aOct : a
 
                     var vOut: Float = 0
                     if sound == 2 {
                         let s1: Float = osc(ph1[v], inc1, pulseW, w0, w1, w2, w3)
                         let s2: Float = osc(ph2[v], inc2, pulseW, w0, w1, w2, w3)
                         let x: Float = 0.5 * (s1 + s2) + 0.05 * nz
-                        lp1[v] += a * (x - lp1[v])
+                        lp1[v] += aV * (x - lp1[v])
                         let xf: Float = lp1[v]
                         let i0: Int = v * 6
                         let low1: Float = fs[i0] + f1 * fs[i0 + 1]
@@ -517,8 +520,8 @@ final class Synth {
                             let s2: Float = osc(ph2[v], inc2, pulseW, w0, w1, w2, w3)
                             x = 0.5 * (s1 + s2)
                         }
-                        lp1[v] += a * (x - lp1[v])
-                        lp2[v] += a * (lp1[v] - lp2[v])
+                        lp1[v] += aV * (x - lp1[v])
+                        lp2[v] += aV * (lp1[v] - lp2[v])
                         vOut = lp2[v] * level
                     }
                     mixL += vOut * panL[v]
