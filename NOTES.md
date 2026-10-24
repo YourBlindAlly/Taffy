@@ -3,7 +3,7 @@
 Elastic-circle chord instrument for iPhone (SwiftUI, iOS 17). Rusty is blind: the sound and haptics carry the information; the circle is for sighted listeners.
 
 ## Status (2026-10-24)
-First code written on Windows with no Swift toolchain, so it has NEVER been compiled. First step on a Mac runner: build and fix compile errors. Not yet in a GitHub repo.
+Written on Windows with no Swift toolchain. The unsigned GitHub Actions build compiles (one type-check fix was needed in Synth.swift) but the app has not been run on a device. Repo: github.com/YourBlindAlly/Taffy (private). Next: set the repo secrets with ios-signing-toolsdd-app-secrets.bat, run "Build and publish ad hoc", install, test.
 
 ## How it plays
 Touch = center of the circle. Distance from the center in units (about 12% of the screen's short side, scaled by "Stretch distance") = number of steps 0-4. Direction (six 60-degree sectors) picks the path. Each step moves exactly one voice. Voices: 0 bass, 1 third, 2 fifth, 3 top (starts an octave above the bass).
