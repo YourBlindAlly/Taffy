@@ -99,52 +99,67 @@ final class Synth {
     private func makeSource(sampleRate sr: Double) -> AVAudioSourceNode {
         let params = self.params, target = self.target, cur = self.cur
         let lp1 = self.lp1, lp2 = self.lp2, ph1 = self.ph1, ph2 = self.ph2, envState = self.envState
-        let srF = Float(sr)
+        let srF: Float = Float(sr)
 
-        return AVAudioSourceNode { _, _, frameCount, audioBufferList -> OSStatus in
-            let abl = UnsafeMutableAudioBufferListPointer(audioBufferList)
-            let n = Int(frameCount)
-            guard let first = abl.first, let out = first.mData?.assumingMemoryBound(to: Float.self) else { return noErr }
-
-            let gate = params[0], tension = params[1], bright = params[2], master = params[3], glide = params[4]
+        func render(_ n: Int, _ out: UnsafeMutablePointer<Float>) {
+            let gate: Float = params[0]
+            let tension: Float = params[1]
+            let bright: Float = params[2]
+            let master: Float = params[3]
+            let glide: Float = params[4]
             if params[5] > 0.5 {
                 params[5] = 0
                 if envState[0] < 0.02 {
                     for v in 0..<4 { cur[v] = target[v] }
                 }
             }
-            let slew = 1 - expf(-1 / (glide * srF))
-            let attack = 1 - expf(-1 / (0.06 * srF))
-            let release = 1 - expf(-1 / (0.7 * srF))
-            let envCoef = gate > 0.5 ? attack : release
+            let slew: Float = 1 - expf(-1 / (glide * srF))
+            let attack: Float = 1 - expf(-1 / (0.06 * srF))
+            let release: Float = 1 - expf(-1 / (0.7 * srF))
+            let envCoef: Float = gate > 0.5 ? attack : release
             let envTarget: Float = gate > 0.5 ? 1 : 0
-            let cutoff = min((350 + 3200 * bright) * (1 + 1.6 * tension), 0.45 * srF)
-            let a = 1 - expf(-2 * Float.pi * cutoff / srF)
-            let detune = Double((3 + 14 * tension) * 0.000578)
-            var env = envState[0]
+            let rawCut: Float = (350 + 3200 * bright) * (1 + 1.6 * tension)
+            let cutoff: Float = min(rawCut, 0.45 * srF)
+            let a: Float = 1 - expf(-2 * Float.pi * cutoff / srF)
+            let detuneF: Float = (3 + 14 * tension) * 0.000578
+            let detune: Double = Double(detuneF)
+            let up: Double = 1 + detune
+            let down: Double = 1 - detune
+            var env: Float = envState[0]
 
             for i in 0..<n {
                 env += (envTarget - env) * envCoef
                 var mix: Float = 0
                 for v in 0..<4 {
                     cur[v] += (target[v] - cur[v]) * slew
-                    let freq = Double(440 * exp2f((cur[v] - 69) / 12))
-                    let inc1 = freq * (1 + detune) / sr
-                    let inc2 = freq * (1 - detune) / sr
+                    let semis: Float = (cur[v] - 69) / 12
+                    let freq: Double = Double(440 * exp2f(semis))
+                    let inc1: Double = freq * up / sr
+                    let inc2: Double = freq * down / sr
                     ph1[v] += inc1
                     if ph1[v] >= 1 { ph1[v] -= 1 }
                     ph2[v] += inc2
                     if ph2[v] >= 1 { ph2[v] -= 1 }
-                    let x = Float(0.5 * (polyBlepSaw(ph1[v], inc1) + polyBlepSaw(ph2[v], inc2)))
+                    let s1: Double = polyBlepSaw(ph1[v], inc1)
+                    let s2: Double = polyBlepSaw(ph2[v], inc2)
+                    let x: Float = Float(0.5 * (s1 + s2))
                     lp1[v] += a * (x - lp1[v])
                     lp2[v] += a * (lp1[v] - lp2[v])
                     let level: Float = v == 0 ? 1.0 : (v == 3 ? 0.7 : 0.85)
                     mix += lp2[v] * level
                 }
-                out[i] = tanhf(mix * 0.3 * env * master)
+                let scaled: Float = mix * 0.3 * env * master
+                out[i] = tanhf(scaled)
             }
             envState[0] = env
+        }
 
+        return AVAudioSourceNode { (_: UnsafeMutablePointer<ObjCBool>, _: UnsafePointer<AudioTimeStamp>, frameCount: AVAudioFrameCount, audioBufferList: UnsafeMutablePointer<AudioBufferList>) -> OSStatus in
+            let abl = UnsafeMutableAudioBufferListPointer(audioBufferList)
+            let n = Int(frameCount)
+            guard let first = abl.first, let raw = first.mData else { return noErr }
+            let out = raw.assumingMemoryBound(to: Float.self)
+            render(n, out)
             if abl.count > 1 {
                 for b in 1..<abl.count {
                     if let other = abl[b].mData {
