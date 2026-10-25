@@ -131,7 +131,7 @@ struct SettingsRows: View {
         Section(header: Text("Bass pulse")) {
             AdjustableRow(title: "Pulse tempo", value: conductor.pulseText,
                           onIncrement: { conductor.nudgePulse(1) }, onDecrement: { conductor.nudgePulse(-1) })
-            AdjustableRow(title: "Bass sound", value: conductor.bassSound == 0 ? "Plucked" : "Synth",
+            AdjustableRow(title: "Bass sound", value: conductor.bassSoundName,
                           onIncrement: { conductor.cycleBassSound(1) }, onDecrement: { conductor.cycleBassSound(-1) })
             AdjustableRow(title: "Bass level", value: "\(conductor.bassLevel)",
                           onIncrement: { conductor.changeBassLevel(1) }, onDecrement: { conductor.changeBassLevel(-1) })

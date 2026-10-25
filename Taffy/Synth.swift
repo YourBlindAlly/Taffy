@@ -289,7 +289,7 @@ final class Synth {
             let bDecayCoef: Float = expf(-1 / (bassDecayTc * srF))
             let bFilterCoef: Float = expf(-1 / (0.07 * srF))
             let pumpCoef: Float = expf(-1 / (0.12 * srF))
-            let atkInc: Float = 1 / (0.003 * srF)
+            let ampCoef: Float = 1 - expf(-1 / (0.004 * srF))
             var atkPos: Float = bassF[0]
             var dEnv: Float = bassF[1]
             var fEnvB: Float = bassF[2]
@@ -671,19 +671,18 @@ final class Synth {
                 }
                 if fire {
                     pitchB = params[30]
-                    atkPos = 0
                     dEnv = params[27]
                     fEnvB = 1
                     pumpEnv = 1
-                    bPh = 0
-                    bSub = 0
                 }
-                atkPos = min(1, atkPos + atkInc)
+                // the output level follows the envelope with a 4 ms lag and the oscillator phase is never reset,
+                // so a new note starts without cutting the old one off (that cut was the tick)
+                atkPos += (dEnv - atkPos) * ampCoef
                 dEnv *= bDecayCoef
                 fEnvB *= bFilterCoef
                 pumpEnv *= pumpCoef
                 var bassS: Float = 0
-                if dEnv > 0.0003 {
+                if atkPos > 0.0003 {
                     let fq: Double = Double(440 * exp2f((pitchB - 69) / 12))
                     let bInc: Double = fq / sr
                     bPh += bInc
@@ -694,8 +693,16 @@ final class Synth {
                     var bx: Float = 0
                     var bCut: Float = 0
                     if bassKind == 1 {
-                        bx = 0.5 * sawB + 0.45 * sinf(twoPi * Float(bSub))
-                        bCut = 220 + 2400 * fEnvB
+                        var tq: Double = bPh + 0.75
+                        if tq >= 1 { tq -= 1 }
+                        let tri: Float = 4 * abs(Float(tq) - 0.5) - 1
+                        bx = 0.55 * tri + 0.5 * sinf(twoPi * Float(bSub))
+                        bCut = 300 + 1400 * fEnvB
+                    } else if bassKind == 2 {
+                        let sn: Float = sinf(twoPi * Float(bPh))
+                        let sn2: Float = sinf(2 * twoPi * Float(bPh))
+                        bx = sn + 0.15 * sn2
+                        bCut = 250 + 800 * fEnvB
                     } else {
                         let sn: Float = sinf(twoPi * Float(bPh))
                         let sn2: Float = sinf(2 * twoPi * Float(bPh))
@@ -705,7 +712,7 @@ final class Synth {
                     let ba: Float = 1 - expf(-twoPi * min(bCut, 0.45 * srF) / srF)
                     bl1 += ba * (bx - bl1)
                     bl2 += ba * (bl1 - bl2)
-                    bassS = bl2 * dEnv * atkPos * bassLevel * 0.7
+                    bassS = bl2 * atkPos * bassLevel * 0.7
                 }
 
                 outL[i] = left + bassS

@@ -1,1 +1,1 @@
-A bass pulse: tap a second finger while holding a chord. The first two taps each play a soft bass note; by the third it locks onto your tempo and keeps the pulse going until you lift your chord finger. Settings has a Bass pulse group (sound, level, octave, decay, pump, and whether it keeps going after you lift). Key b starts and stops the pulse.
+The bass tick at the start of each note is fixed (new notes no longer cut off the old one). The Synth bass is now a soft triangle with a sub, and there is a third choice, Sine sub.

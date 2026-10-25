@@ -134,7 +134,7 @@ final class Conductor: ObservableObject {
         driftTime = number("driftTime", 5, 1, 10)
         reach = number("reach", 5, 1, 10)
         sweepSpeed = number("sweepSpeed", 4, 1, 10)
-        bassSound = number("bassSound", 0, 0, 1)
+        bassSound = number("bassSound", 0, 0, 2)
         bassLevel = number("bassLevel", 4, 0, 10)
         bassOctave = number("bassOctave", 1, 0, 2)
         bassDecay = number("bassDecay", 5, 1, 10)
@@ -637,7 +637,14 @@ final class Conductor: ObservableObject {
         default: return "One octave below"
         }
     }
-    func cycleBassSound(_ d: Int) { bassSound = bassSound == 0 ? 1 : 0 }
+    func cycleBassSound(_ d: Int) { bassSound = ((bassSound + d) % 3 + 3) % 3 }
+    var bassSoundName: String {
+        switch bassSound {
+        case 1: return "Soft synth"
+        case 2: return "Sine sub"
+        default: return "Plucked"
+        }
+    }
     func changeBassLevel(_ d: Int) { bassLevel = min(10, max(0, bassLevel + d)) }
     func changeBassOctave(_ d: Int) { bassOctave = min(2, max(0, bassOctave + d)) }
     func changeBassDecay(_ d: Int) { bassDecay = min(10, max(1, bassDecay + d)) }
