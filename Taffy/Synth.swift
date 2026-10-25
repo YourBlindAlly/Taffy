@@ -114,6 +114,7 @@ final class Synth {
         delay.initialize(repeating: 0, count: chorusSize)
         delayW.initialize(to: 0)
         bassF.initialize(repeating: 0, count: 16)
+        bassF[7] = 1
         bassD.initialize(repeating: 0, count: 4)
         phc.initialize(repeating: 0, count: 8)
         phm.initialize(repeating: 0, count: 8)
@@ -179,6 +180,7 @@ final class Synth {
     }
 
     func setMono(_ on: Bool) {
+        if on == monoOutput { return }
         monoOutput = on
         params[22] = on ? 1 : 0
         if source != nil {
@@ -346,7 +348,7 @@ final class Synth {
             let bDecayCoef: Float = expf(-1 / (bassDecayTc * srF))
             let bFilterCoef: Float = expf(-1 / (0.07 * srF))
             let pumpCoef: Float = expf(-1 / (0.12 * srF))
-            let ampCoef: Float = 1 - expf(-1 / (0.004 * srF))
+            let ampCoef: Float = 1 - expf(-1 / (0.006 * srF))
             var atkPos: Float = bassF[0]
             var dEnv: Float = bassF[1]
             var fEnvB: Float = bassF[2]
@@ -354,6 +356,8 @@ final class Synth {
             var bl2: Float = bassF[4]
             var pitchB: Float = bassF[5]
             var pumpEnv: Float = bassF[6]
+            var duckS: Float = bassF[7]
+            let duckCoef: Float = 1 - expf(-1 / (0.004 * srF))
             var bPh: Double = bassD[0]
             var bSub: Double = bassD[1]
             var bCount: Double = bassD[2]
@@ -711,7 +715,9 @@ final class Synth {
                     mixR += vOut * panR[v]
                 }
 
-                let duck: Float = 1 - pumpAmt * pumpEnv
+                let duckTarget: Float = 1 - pumpAmt * pumpEnv
+                duckS += (duckTarget - duckS) * duckCoef
+                let duck: Float = duckS
                 let dryL: Float = tanhf(mixL * trim * env * master * duck)
                 let dryR: Float = tanhf(mixR * trim * env * master * duck)
                 let mono: Float = 0.5 * (dryL + dryR)
@@ -834,9 +840,9 @@ final class Synth {
                         }
                         let nf: Double = Double(440 * exp2f(Float(note - 69) / 12))
                         var ratio: Float = 3.5
-                        var gidx: Float = 2.2
+                        var gidx: Float = 1.5
                         var dec: Float = 2.2
-                        var gainK: Float = 0.5
+                        var gainK: Float = 0.3
                         var slide: Float = 0
                         if sdKind == 1 {
                             ratio = 2; gidx = 1.4; dec = 0.3; gainK = 0.45
@@ -895,6 +901,7 @@ final class Synth {
             bassF[4] = bl2
             bassF[5] = pitchB
             bassF[6] = pumpEnv
+            bassF[7] = duckS
             bassD[0] = bPh
             bassD[1] = bSub
             bassD[2] = bCount

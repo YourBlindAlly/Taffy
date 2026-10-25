@@ -196,7 +196,10 @@ final class Conductor: ObservableObject {
         applyAudioSettings()
     }
 
+    private var batching = false
+
     private func save() {
+        if batching { return }
         let d = UserDefaults.standard
         d.set(mode.rawValue, forKey: "mode")
         d.set(scale.rawValue, forKey: "scale")
@@ -243,6 +246,7 @@ final class Conductor: ObservableObject {
     }
 
     private func applyAudioSettings() {
+        if batching { return }
         let v = Double(volume) / 10.0
         synth.setMaster(v * v * 1.2)
         synth.setBrightness(Double(brightness - 1) / 9.0)
@@ -848,6 +852,7 @@ final class Conductor: ObservableObject {
     }
 
     func applySound(ints: [String: Int], mod newMod: [Int]) {
+        batching = true
         func pick(_ key: String, _ lo: Int, _ hi: Int) -> Int? {
             guard let x = ints[key] else { return nil }
             return min(hi, max(lo, x))
@@ -881,6 +886,9 @@ final class Conductor: ObservableObject {
         if let x = pick("sdLength", 1, 10) { sdLength = x }
         if let x = pick("sdBright", 0, 10) { sdBright = x }
         if let x = pick("sdLevel", 0, 10) { sdLevel = x }
+        batching = false
+        applyAudioSettings()
+        save()
     }
 
     private func savePresets() {

@@ -220,6 +220,7 @@ struct StartView: View {
 }
 
 struct SettingsSheet: View {
+    let onLeave: () -> Void
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var conductor: Conductor
 
@@ -227,6 +228,9 @@ struct SettingsSheet: View {
         NavigationView {
             Form {
                 SettingsRows()
+                Section {
+                    Button("Back to the start screen") { onLeave() }
+                }
             }
             .navigationTitle("Settings")
             .onDisappear { conductor.setAudition(false) }
@@ -261,12 +265,6 @@ struct PlayView: View {
                         Label("Random", systemImage: "infinity").frame(maxWidth: .infinity, minHeight: 52)
                     }
                     .accessibilityLabel("Random sound")
-                    Button(action: {
-                        conductor.allNotesOff()
-                        onBack()
-                    }) {
-                        Text("Back").frame(maxWidth: .infinity, minHeight: 52)
-                    }
                 }
                 .buttonStyle(.bordered)
                 .tint(.white)
@@ -275,7 +273,11 @@ struct PlayView: View {
             }
         }
         .sheet(isPresented: $showSettings) {
-            SettingsSheet().environmentObject(conductor)
+            SettingsSheet(onLeave: {
+                conductor.allNotesOff()
+                showSettings = false
+                onBack()
+            }).environmentObject(conductor)
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
