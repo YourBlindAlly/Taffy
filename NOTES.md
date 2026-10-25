@@ -64,3 +64,7 @@ FM layer: per pad voice, sine carrier + modulator at a ratio, index follows bloo
 
 ## Voice stepping (2026-10-25)
 Path style 3. 8 sectors of 45 degrees from east (centers at 22.5, 67.5 ...): top up, fifth up, third up, bass up, bass down, third down, fifth down, top down (`Conductor.stepMoves`). Horizontal position picks the voice, vertical sign is the direction of travel. Each ring = one more step for that one voice; steps are scale degrees (default) or semitones ("Step size"). Free glides between steps; Latch moves the stored home voices so the walk continues across touches; reset with r / Reset chord to home. The bass voice does move in Locked mode here (that is the point of the style).
+
+## Modal Stardust kinds and factory sounds (2026-10-25)
+Stardust kinds 5-9 are modal (sums of decaying sine modes, five per grain, the fifth a slightly sharp twin of the first for slow beating): tube chimes (free-free bar ratios 1, 2.756, 5.404, 8.933; 6 s ring), wood (marimba-like 1, 3.92, 9.2; 0.6 s), bamboo (hollow 1, 2.02, 3.1), singing bowls (1, 2.71, 5.15, 8.4 with 0.35 percent beating twin; 12 s), bottle bells (1, 2.32, 4.25, 6.63). Tubes and bowls sit two octaves below the chosen height, the others one. Table in `Synth.modalTable`.
+`FactoryPresets.all` (Presets.swift) = nine built-in sounds listed before the user's saved ones in the Saved sound row; they cannot be replaced or deleted.

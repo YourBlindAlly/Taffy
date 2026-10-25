@@ -71,6 +71,12 @@ final class Synth {
     private let pPanL = UnsafeMutablePointer<Float>.allocate(capacity: 16)
     private let pPanR = UnsafeMutablePointer<Float>.allocate(capacity: 16)
     private let pGain = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    private let pKind = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    private let pPh = UnsafeMutablePointer<Double>.allocate(capacity: 80)
+    private let pPInc = UnsafeMutablePointer<Double>.allocate(capacity: 80)
+    private let pPA = UnsafeMutablePointer<Float>.allocate(capacity: 80)
+    private let pPD = UnsafeMutablePointer<Float>.allocate(capacity: 80)
+    private let modalTable = UnsafeMutablePointer<Float>.allocate(capacity: 75)
 
     init() {
         params.initialize(repeating: 0, count: 128)
@@ -130,6 +136,25 @@ final class Synth {
         pPanL.initialize(repeating: 1, count: 16)
         pPanR.initialize(repeating: 1, count: 16)
         pGain.initialize(repeating: 0, count: 16)
+        pKind.initialize(repeating: 0, count: 16)
+        pPh.initialize(repeating: 0, count: 80)
+        pPInc.initialize(repeating: 0, count: 80)
+        pPA.initialize(repeating: 0, count: 80)
+        pPD.initialize(repeating: 0.999, count: 80)
+        modalTable.initialize(repeating: 0, count: 75)
+        // each row: five partial ratios, five partial amplitudes, five ring times in seconds.
+        // The fifth partial is a twin of the first, a hair sharp, which makes the slow beating of real chimes and bowls.
+        let tube: [Float] = [1, 2.756, 5.404, 8.933, 1.003, 1, 0.5, 0.22, 0.1, 0.55, 6, 3.5, 2.0, 1.1, 6]
+        let wood: [Float] = [1, 3.92, 9.2, 0, 0, 1, 0.4, 0.15, 0, 0, 0.6, 0.18, 0.06, 0.1, 0.1]
+        let bamboo: [Float] = [1, 2.02, 3.1, 0, 0, 1, 0.5, 0.25, 0, 0, 0.45, 0.25, 0.12, 0.1, 0.1]
+        let bowl: [Float] = [1, 2.71, 5.15, 8.4, 1.0035, 1, 0.6, 0.3, 0.12, 0.8, 12, 7, 4, 2, 12]
+        let bottle: [Float] = [1, 2.32, 4.25, 6.63, 1.002, 1, 0.6, 0.35, 0.2, 0.4, 2.2, 1.1, 0.7, 0.4, 2.2]
+        let rows: [[Float]] = [tube, wood, bamboo, bowl, bottle]
+        for r in 0..<5 {
+            for j in 0..<15 {
+                modalTable[r * 15 + j] = rows[r][j]
+            }
+        }
 
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -279,6 +304,8 @@ final class Synth {
         let pCar = self.pCar, pMod = self.pMod, pInc = self.pInc, pIncM = self.pIncM
         let pAmp = self.pAmp, pDec = self.pDec, pIdx = self.pIdx, pAtk = self.pAtk
         let pSlide = self.pSlide, pPanL = self.pPanL, pPanR = self.pPanR, pGain = self.pGain
+        let pKind = self.pKind, pPh = self.pPh, pPInc = self.pPInc, pPA = self.pPA, pPD = self.pPD
+        let modalTable = self.modalTable
         let srF: Float = Float(sr)
         let twoPi: Float = 2 * Float.pi
 
@@ -861,6 +888,42 @@ final class Synth {
                         pAtk[slot] = 0
                         pSlide[slot] = slide
                         pGain[slot] = gainK * (0.7 + 0.6 * rand01())
+                        pKind[slot] = 0
+                        if sdKind >= 5 {
+                            // struck metal, wood, glass or bowl: a handful of sine modes with their own ring times
+                            let mk: Int = (sdKind - 5) * 15
+                            var shift: Int = 12
+                            if sdKind == 5 || sdKind == 8 { shift = 24 }
+                            let mnote: Int = note - shift
+                            let mf: Double = Double(440 * exp2f(Float(mnote - 69) / 12))
+                            var longest: Float = 0.1
+                            for j in 0..<5 {
+                                let idx: Int = slot * 5 + j
+                                let ratioJ: Float = modalTable[mk + j]
+                                let ampJ: Float = modalTable[mk + 5 + j]
+                                let secs: Float = max(0.02, modalTable[mk + 10 + j] * sdLength)
+                                var scaled: Float = ampJ
+                                if j > 0 && j < 4 { scaled = ampJ * sdBright }
+                                pPInc[idx] = mf * Double(ratioJ) / sr
+                                pPh[idx] = 0
+                                pPA[idx] = scaled
+                                pPD[idx] = expf(-4 / (secs * srF))
+                                if ampJ > 0 && secs > longest { longest = secs }
+                            }
+                            pKind[slot] = 1
+                            pDec[slot] = expf(-4 / (longest * srF))
+                            pAmp[slot] = 1
+                            pAtk[slot] = 0
+                            var gk: Float = 0.3
+                            if sdKind == 6 || sdKind == 7 {
+                                gk = 0.45
+                            } else if sdKind == 8 {
+                                gk = 0.25
+                            } else if sdKind == 9 {
+                                gk = 0.35
+                            }
+                            pGain[slot] = gk * (0.7 + 0.6 * rand01())
+                        }
                         let pos: Float = (rand01() * 2 - 1) * spreadNow
                         let th: Float = (pos + 1) * Float.pi / 4
                         pPanL[slot] = cosf(th) * 1.4142
@@ -872,16 +935,33 @@ final class Synth {
                 for k in 0..<16 {
                     let amp: Float = pAmp[k]
                     if amp > 0.0005 {
-                        let bend: Double = Double(1 - 0.3 * pSlide[k])
-                        pCar[k] += pInc[k] * bend
-                        if pCar[k] >= 1 { pCar[k] -= 1 }
-                        pMod[k] += pIncM[k] * bend
-                        if pMod[k] >= 1 { pMod[k] -= 1 }
-                        pSlide[k] *= slideCoef
-                        pAtk[k] = min(1, pAtk[k] + sdAtkInc)
-                        let ms: Float = sinf(twoPi * Float(pMod[k]))
-                        let cs: Float = sinf(twoPi * Float(pCar[k]) + pIdx[k] * amp * ms)
-                        let g: Float = cs * amp * pAtk[k] * pGain[k]
+                        var g: Float = 0
+                        if pKind[k] > 0.5 {
+                            pAtk[k] = min(1, pAtk[k] + sdAtkInc)
+                            var acc: Float = 0
+                            for j in 0..<5 {
+                                let idx: Int = k * 5 + j
+                                let pa: Float = pPA[idx]
+                                if pa > 0.0003 {
+                                    pPh[idx] += pPInc[idx]
+                                    if pPh[idx] >= 1 { pPh[idx] -= 1 }
+                                    acc += sinf(twoPi * Float(pPh[idx])) * pa
+                                    pPA[idx] = pa * pPD[idx]
+                                }
+                            }
+                            g = acc * pAtk[k] * pGain[k]
+                        } else {
+                            let bend: Double = Double(1 - 0.3 * pSlide[k])
+                            pCar[k] += pInc[k] * bend
+                            if pCar[k] >= 1 { pCar[k] -= 1 }
+                            pMod[k] += pIncM[k] * bend
+                            if pMod[k] >= 1 { pMod[k] -= 1 }
+                            pSlide[k] *= slideCoef
+                            pAtk[k] = min(1, pAtk[k] + sdAtkInc)
+                            let ms: Float = sinf(twoPi * Float(pMod[k]))
+                            let cs: Float = sinf(twoPi * Float(pCar[k]) + pIdx[k] * amp * ms)
+                            g = cs * amp * pAtk[k] * pGain[k]
+                        }
                         spL += g * pPanL[k]
                         spR += g * pPanR[k]
                         pAmp[k] = amp * pDec[k]

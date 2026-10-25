@@ -167,7 +167,7 @@ final class Conductor: ObservableObject {
         fmRatio = number("fmRatio", 0, 0, 6)
         fmDepth = number("fmDepth", 3, 0, 10)
         sdDensity = number("sdDensity", 0, 0, 10)
-        sdKind = number("sdKind", 0, 0, 4)
+        sdKind = number("sdKind", 0, 0, 9)
         sdNotes = number("sdNotes", 0, 0, 2)
         sdHeight = number("sdHeight", 5, 0, 10)
         sdLength = number("sdLength", 5, 1, 10)
@@ -880,7 +880,7 @@ final class Conductor: ObservableObject {
         if let x = pick("fmRatio", 0, 6) { fmRatio = x }
         if let x = pick("fmDepth", 0, 10) { fmDepth = x }
         if let x = pick("sdDensity", 0, 10) { sdDensity = x }
-        if let x = pick("sdKind", 0, 4) { sdKind = x }
+        if let x = pick("sdKind", 0, 9) { sdKind = x }
         if let x = pick("sdNotes", 0, 2) { sdNotes = x }
         if let x = pick("sdHeight", 0, 10) { sdHeight = x }
         if let x = pick("sdLength", 1, 10) { sdLength = x }
@@ -897,9 +897,13 @@ final class Conductor: ObservableObject {
         }
     }
 
+    /// Built-in sounds first, then the ones you saved.
+    var library: [SoundPreset] { return FactoryPresets.all + presets }
+
     var presetName: String {
-        if presetIndex >= 0 && presetIndex < presets.count { return presets[presetIndex].name }
-        return presets.isEmpty ? "None saved" : "None selected"
+        let lib = library
+        if presetIndex >= 0 && presetIndex < lib.count { return lib[presetIndex].name }
+        return "None selected"
     }
 
     func saveNewPreset() {
@@ -907,36 +911,45 @@ final class Conductor: ObservableObject {
         for p in presets where p.name.hasPrefix(sound.name) { same += 1 }
         let p = currentSoundPreset(name: sound.name + " " + String(same + 1))
         presets.append(p)
-        presetIndex = presets.count - 1
+        presetIndex = FactoryPresets.all.count + presets.count - 1
         savePresets()
         announce("Saved as " + p.name)
     }
 
     func replacePreset() {
-        if presetIndex < 0 || presetIndex >= presets.count { return }
-        let name = presets[presetIndex].name
-        presets[presetIndex] = currentSoundPreset(name: name)
+        let u = presetIndex - FactoryPresets.all.count
+        if u < 0 || u >= presets.count {
+            announce("Built-in sounds cannot be replaced. Use save as a new sound.")
+            return
+        }
+        let name = presets[u].name
+        presets[u] = currentSoundPreset(name: name)
         savePresets()
         announce("Updated " + name)
     }
 
     func deletePreset() {
-        if presetIndex < 0 || presetIndex >= presets.count { return }
-        let name = presets[presetIndex].name
-        presets.remove(at: presetIndex)
-        presetIndex = presets.isEmpty ? -1 : min(presetIndex, presets.count - 1)
+        let u = presetIndex - FactoryPresets.all.count
+        if u < 0 || u >= presets.count {
+            announce("Built-in sounds cannot be deleted.")
+            return
+        }
+        let name = presets[u].name
+        presets.remove(at: u)
+        presetIndex = -1
         savePresets()
         announce("Deleted " + name)
     }
 
     func stepPreset(_ d: Int) {
-        if presets.isEmpty { return }
+        let lib = library
+        if lib.isEmpty { return }
         if presetIndex < 0 {
-            presetIndex = d > 0 ? 0 : presets.count - 1
+            presetIndex = d > 0 ? 0 : lib.count - 1
         } else {
-            presetIndex = (presetIndex + d + presets.count) % presets.count
+            presetIndex = (presetIndex + d + lib.count) % lib.count
         }
-        let p = presets[presetIndex]
+        let p = lib[presetIndex]
         applySound(ints: p.ints, mod: p.mod)
     }
 
@@ -961,18 +974,18 @@ final class Conductor: ObservableObject {
 
     static let fmRatios: [Double] = [1.0, 2.0, 3.0, 4.0, 1.5, 3.5, 1.414]
     static let fmRatioNames = ["Same pitch", "Octave", "Octave and a fifth", "Two octaves", "Fifth", "Bell", "Soft bell"]
-    static let sdKindNames = ["Stars", "Sprinkles", "Raindrops", "Dew drops", "Dust"]
+    static let sdKindNames = ["Stars", "Sprinkles", "Raindrops", "Dew drops", "Dust", "Tube chimes", "Wood", "Bamboo", "Singing bowls", "Bottle bells"]
     static let sdNotesNames = ["Chord tones", "Scale", "Pentatonic"]
 
     var fmRatioName: String { return Conductor.fmRatioNames[min(6, max(0, fmRatio))] }
-    var sdKindName: String { return Conductor.sdKindNames[min(4, max(0, sdKind))] }
+    var sdKindName: String { return Conductor.sdKindNames[min(9, max(0, sdKind))] }
     var sdNotesName: String { return Conductor.sdNotesNames[min(2, max(0, sdNotes))] }
 
     func changeFMLevel(_ d: Int) { fmLevel = min(10, max(0, fmLevel + d)) }
     func changeFMRatio(_ d: Int) { fmRatio = ((fmRatio + d) % 7 + 7) % 7 }
     func changeFMDepth(_ d: Int) { fmDepth = min(10, max(0, fmDepth + d)) }
     func changeSDDensity(_ d: Int) { sdDensity = min(10, max(0, sdDensity + d)) }
-    func changeSDKind(_ d: Int) { sdKind = ((sdKind + d) % 5 + 5) % 5 }
+    func changeSDKind(_ d: Int) { sdKind = ((sdKind + d) % 10 + 10) % 10 }
     func changeSDNotes(_ d: Int) { sdNotes = ((sdNotes + d) % 3 + 3) % 3 }
     func changeSDHeight(_ d: Int) { sdHeight = min(10, max(0, sdHeight + d)) }
     func changeSDLength(_ d: Int) { sdLength = min(10, max(1, sdLength + d)) }
