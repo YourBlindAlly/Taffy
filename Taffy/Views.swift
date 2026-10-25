@@ -87,6 +87,8 @@ struct SettingsRows: View {
                           onIncrement: { conductor.cycleMode(1) }, onDecrement: { conductor.cycleMode(-1) })
             AdjustableRow(title: "Path style", value: conductor.pathStyle.name,
                           onIncrement: { conductor.cyclePathStyle(1) }, onDecrement: { conductor.cyclePathStyle(-1) })
+            AdjustableRow(title: "Step size", value: conductor.stepKindName,
+                          onIncrement: { conductor.toggleStepKind(1) }, onDecrement: { conductor.toggleStepKind(-1) })
             AdjustableRow(title: "Scale", value: conductor.scale.name,
                           onIncrement: { conductor.cycleScale(1) }, onDecrement: { conductor.cycleScale(-1) })
             AdjustableRow(title: "Root note", value: PitchNames.spoken[conductor.rootPc],

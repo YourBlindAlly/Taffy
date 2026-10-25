@@ -53,6 +53,7 @@ final class Conductor: ObservableObject {
     @Published var sdBright: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdLevel: Int = 6 { didSet { applyAudioSettings(); save() } }
     @Published var sdIdle: Bool = false { didSet { applyAudioSettings(); save() } }
+    @Published var stepKind: Int = 0 { didSet { save() } }
     @Published var pathStyle: PathStyle = .harmonic { didSet { resetHome(); save() } }
     @Published var presets: [SoundPreset] = []
     @Published var presetIndex = -1
@@ -87,6 +88,8 @@ final class Conductor: ObservableObject {
 
     // Home chord state
     private var lockedBase = Harmony.lockedHome
+    private var stepDegBase = Harmony.lockedHome
+    private var stepSemiBase = [0, 4, 7, 12]
     private var homeMinor = false
 
     // Touch state
@@ -158,7 +161,8 @@ final class Conductor: ObservableObject {
         bassDecay = number("bassDecay", 5, 1, 10)
         pump = number("pump", 0, 0, 10)
         bassStay = number("bassStay", 0, 0, 1) == 1
-        pathStyle = PathStyle(rawValue: number("pathStyle", 0, 0, 1)) ?? .harmonic
+        stepKind = number("stepKind", 0, 0, 1)
+        pathStyle = PathStyle(rawValue: number("pathStyle", 0, 0, 2)) ?? .harmonic
         fmLevel = number("fmLevel", 0, 0, 10)
         fmRatio = number("fmRatio", 0, 0, 6)
         fmDepth = number("fmDepth", 3, 0, 10)
@@ -216,6 +220,7 @@ final class Conductor: ObservableObject {
         d.set(pump, forKey: "pump")
         d.set(bassStay ? 1 : 0, forKey: "bassStay")
         d.set(pathStyle.rawValue, forKey: "pathStyle")
+        d.set(stepKind, forKey: "stepKind")
         d.set(fmLevel, forKey: "fmLevel")
         d.set(fmRatio, forKey: "fmRatio")
         d.set(fmDepth, forKey: "fmDepth")
@@ -290,6 +295,8 @@ final class Conductor: ObservableObject {
     func resetHome() {
         inversion = 0
         lockedBase = Harmony.lockedHome
+        stepDegBase = Harmony.lockedHome
+        stepSemiBase = [0, Harmony.degreePitch(2, scale), Harmony.degreePitch(4, scale), 12]
         homeMinor = scale.tonicIsMinor
         refreshIdleChord()
     }
@@ -310,7 +317,33 @@ final class Conductor: ObservableObject {
 
     // MARK: Chord math
 
+    /// Voice stepping. Pull left or right to pick the voice (bass on the far left, top on the far right) and
+    /// up or down to say which way it moves. Each ring moves that one voice one more step.
+    /// Sectors of 45 degrees from east, counter-clockwise: top up, fifth up, third up, bass up,
+    /// bass down, third down, fifth down, top down.
+    static let stepMoves: [(voice: Int, dir: Int)] = [(3, 1), (2, 1), (1, 1), (0, 1), (0, -1), (1, -1), (2, -1), (3, -1)]
+
+    private func stepVector(_ n: Int, _ sector: Int) -> [Int] {
+        let move = Conductor.stepMoves[sector % 8]
+        if stepKind == 0 {
+            var degs = stepDegBase
+            degs[move.voice] += move.dir * n
+            return degs.map { Harmony.degreePitch($0, scale) }
+        }
+        var semis = stepSemiBase
+        semis[move.voice] += move.dir * n
+        return semis
+    }
+
     private func offsets(step n: Int, t: Double, sector: Int) -> [Double] {
+        if pathStyle == .voiceStepping {
+            if mode == .free {
+                let tc = min(t, Double(Harmony.maxSteps))
+                let lo = min(Int(tc), Harmony.maxSteps - 1)
+                return Harmony.blend(stepVector(lo, sector), stepVector(lo + 1, sector), tc - Double(lo))
+            }
+            return stepVector(n, sector).map { Double($0) }
+        }
         if pathStyle == .accompaniment {
             if mode == .free {
                 let tc = min(t, Double(Harmony.maxSteps))
@@ -431,11 +464,12 @@ final class Conductor: ObservableObject {
         if t > 0.35 {
             var ang = atan2(-dy, dx) * 180.0 / Double.pi
             if ang < 0 { ang += 360 }
-            let width: Double = pathStyle == .accompaniment ? 45.0 : 60.0
-            let count: Int = pathStyle == .accompaniment ? 8 : 6
-            let nearest = Int((ang / width).rounded()) % count
+            let width: Double = pathStyle == .harmonic ? 60.0 : 45.0
+            let count: Int = pathStyle == .harmonic ? 6 : 8
+            let shift: Double = pathStyle == .voiceStepping ? 0.5 : 0.0
+            let nearest = ((Int((ang / width - shift).rounded()) % count) + count) % count
             if nearest != curSector {
-                var diff = abs(ang - Double(curSector) * width)
+                var diff = abs(ang - (Double(curSector) + shift) * width)
                 if diff > 180 { diff = 360 - diff }
                 if diff > width / 2 + 8 { curSector = nearest }
             }
@@ -475,6 +509,17 @@ final class Conductor: ObservableObject {
 
     private func commit() {
         if pathStyle == .accompaniment { return }
+        if pathStyle == .voiceStepping {
+            let steps = mode == .free ? Int(min(curT, Double(Harmony.maxSteps)).rounded()) : curStep
+            if steps == 0 { return }
+            let move = Conductor.stepMoves[curSector % 8]
+            if stepKind == 0 {
+                stepDegBase[move.voice] += move.dir * steps
+            } else {
+                stepSemiBase[move.voice] += move.dir * steps
+            }
+            return
+        }
         let n = mode == .free ? Int(min(curT, Double(Harmony.maxSteps)).rounded()) : curStep
         if n == 0 { return }
         switch mode {
@@ -772,8 +817,12 @@ final class Conductor: ObservableObject {
     }
 
     func cyclePathStyle(_ d: Int) {
-        pathStyle = pathStyle == .harmonic ? .accompaniment : .harmonic
+        let all = PathStyle.allCases.count
+        pathStyle = PathStyle(rawValue: ((pathStyle.rawValue + d) % all + all) % all) ?? .harmonic
     }
+
+    func toggleStepKind(_ d: Int) { stepKind = stepKind == 0 ? 1 : 0 }
+    var stepKindName: String { return stepKind == 0 ? "Scale steps" : "Semitones" }
 
     // MARK: Saved sounds and the random sound
 

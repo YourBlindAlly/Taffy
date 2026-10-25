@@ -1,12 +1,13 @@
 import Foundation
 
 enum PathStyle: Int, CaseIterable {
-    case harmonic, accompaniment
+    case harmonic, accompaniment, voiceStepping
 
     var name: String {
         switch self {
         case .harmonic: return "Chord journeys"
         case .accompaniment: return "Accompaniment"
+        case .voiceStepping: return "Voice stepping"
         }
     }
 }
