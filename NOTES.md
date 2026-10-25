@@ -68,3 +68,6 @@ Path style 3. 8 sectors of 45 degrees from east (centers at 22.5, 67.5 ...): top
 ## Modal Stardust kinds and factory sounds (2026-10-25)
 Stardust kinds 5-9 are modal (sums of decaying sine modes, five per grain, the fifth a slightly sharp twin of the first for slow beating): tube chimes (free-free bar ratios 1, 2.756, 5.404, 8.933; 6 s ring), wood (marimba-like 1, 3.92, 9.2; 0.6 s), bamboo (hollow 1, 2.02, 3.1), singing bowls (1, 2.71, 5.15, 8.4 with 0.35 percent beating twin; 12 s), bottle bells (1, 2.32, 4.25, 6.63). Tubes and bowls sit two octaves below the chosen height, the others one. Table in `Synth.modalTable`.
 `FactoryPresets.all` (Presets.swift) = nine built-in sounds listed before the user's saved ones in the Saved sound row; they cannot be replaced or deleted.
+
+## Stardust attack (2026-10-25)
+Every grain used a fixed 3 ms fade-in, which is a fraction of one cycle at low pitches (soft) and many cycles at high pitches (crisp). Now per-grain `pAtkInc`: "Stardust attack" 0-10 sets either a fixed time (0.3 ms to 33 ms) or, with "Attack follows pitch", a fixed number of cycles (0.15 to 4), clamped 0.8-50 ms. Defaults match the old behaviour (fixed, ~3 ms).

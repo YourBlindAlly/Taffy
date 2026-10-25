@@ -52,6 +52,8 @@ final class Conductor: ObservableObject {
     @Published var sdLength: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdBright: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdLevel: Int = 6 { didSet { applyAudioSettings(); save() } }
+    @Published var sdAttack: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var sdFollow: Bool = false { didSet { applyAudioSettings(); save() } }
     @Published var sdIdle: Bool = false { didSet { applyAudioSettings(); save() } }
     @Published var stepKind: Int = 0 { didSet { save() } }
     @Published var pathStyle: PathStyle = .harmonic { didSet { resetHome(); save() } }
@@ -174,6 +176,8 @@ final class Conductor: ObservableObject {
         sdBright = number("sdBright", 5, 0, 10)
         sdLevel = number("sdLevel", 6, 0, 10)
         sdIdle = number("sdIdle", 0, 0, 1) == 1
+        sdAttack = number("sdAttack", 5, 0, 10)
+        sdFollow = number("sdFollow", 0, 0, 1) == 1
         randomness = number("randomness", 5, 1, 10)
         if let data = d.data(forKey: "soundPresets"),
            let list = try? JSONDecoder().decode([SoundPreset].self, from: data) {
@@ -235,6 +239,8 @@ final class Conductor: ObservableObject {
         d.set(sdBright, forKey: "sdBright")
         d.set(sdLevel, forKey: "sdLevel")
         d.set(sdIdle ? 1 : 0, forKey: "sdIdle")
+        d.set(sdAttack, forKey: "sdAttack")
+        d.set(sdFollow ? 1 : 0, forKey: "sdFollow")
         d.set(randomness, forKey: "randomness")
         d.set(lastBPM, forKey: "lastBPM")
         d.set(choirVowels, forKey: "choirVowels")
@@ -270,6 +276,7 @@ final class Conductor: ObservableObject {
         synth.setStardust(rate: rate, kind: sdKind, lowNote: 72 + Int(Double(sdHeight) * 2.4),
                           length: 0.4 * pow(1.26, Double(sdLength)), bright: 0.3 + 0.14 * Double(sdBright),
                           level: Double(sdLevel) / 10.0, idle: sdIdle)
+        synth.setStardustAttack(Double(sdAttack), follow: sdFollow)
         updateStardustMask()
         synth.setChoirVowels(choirVowels)
         synth.setSpread(Double(spread) / 10.0)
@@ -846,7 +853,7 @@ final class Conductor: ObservableObject {
             "bassSound": bassSound, "bassLevel": bassLevel, "bassDecay": bassDecay, "pump": pump,
             "fmLevel": fmLevel, "fmRatio": fmRatio, "fmDepth": fmDepth, "sdDensity": sdDensity,
             "sdKind": sdKind, "sdNotes": sdNotes, "sdHeight": sdHeight, "sdLength": sdLength,
-            "sdBright": sdBright, "sdLevel": sdLevel
+            "sdBright": sdBright, "sdLevel": sdLevel, "sdAttack": sdAttack, "sdFollow": sdFollow ? 1 : 0
         ]
         return SoundPreset(name: name, ints: ints, mod: mod)
     }
@@ -886,6 +893,8 @@ final class Conductor: ObservableObject {
         if let x = pick("sdLength", 1, 10) { sdLength = x }
         if let x = pick("sdBright", 0, 10) { sdBright = x }
         if let x = pick("sdLevel", 0, 10) { sdLevel = x }
+        if let x = pick("sdAttack", 0, 10) { sdAttack = x }
+        if let x = pick("sdFollow", 0, 1) { sdFollow = x == 1 }
         batching = false
         applyAudioSettings()
         save()
@@ -992,6 +1001,8 @@ final class Conductor: ObservableObject {
     func changeSDBright(_ d: Int) { sdBright = min(10, max(0, sdBright + d)) }
     func changeSDLevel(_ d: Int) { sdLevel = min(10, max(0, sdLevel + d)) }
     func toggleSDIdle(_ d: Int) { sdIdle.toggle() }
+    func changeSDAttack(_ d: Int) { sdAttack = min(10, max(0, sdAttack + d)) }
+    func toggleSDFollow(_ d: Int) { sdFollow.toggle() }
 
     /// Which pitch classes the grains may use: the sounding chord, the whole scale, or its pentatonic subset.
     func updateStardustMask() {

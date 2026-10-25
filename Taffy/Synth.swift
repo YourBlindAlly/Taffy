@@ -72,6 +72,7 @@ final class Synth {
     private let pPanR = UnsafeMutablePointer<Float>.allocate(capacity: 16)
     private let pGain = UnsafeMutablePointer<Float>.allocate(capacity: 16)
     private let pKind = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    private let pAtkInc = UnsafeMutablePointer<Float>.allocate(capacity: 16)
     private let pPh = UnsafeMutablePointer<Double>.allocate(capacity: 80)
     private let pPInc = UnsafeMutablePointer<Double>.allocate(capacity: 80)
     private let pPA = UnsafeMutablePointer<Float>.allocate(capacity: 80)
@@ -137,6 +138,8 @@ final class Synth {
         pPanR.initialize(repeating: 1, count: 16)
         pGain.initialize(repeating: 0, count: 16)
         pKind.initialize(repeating: 0, count: 16)
+        pAtkInc.initialize(repeating: 0.01, count: 16)
+        params[81] = 5
         pPh.initialize(repeating: 0, count: 80)
         pPInc.initialize(repeating: 0, count: 80)
         pPA.initialize(repeating: 0, count: 80)
@@ -256,6 +259,12 @@ final class Synth {
     }
 
     /// Bit n set = pitch class n (C = 0) may be used by stardust grains.
+    /// attack 0...10. follow = true makes the fade-in last a fixed number of wave cycles, so every pitch strikes alike.
+    func setStardustAttack(_ attack: Double, follow: Bool) {
+        params[81] = Float(max(0, min(10, attack)))
+        params[82] = follow ? 1 : 0
+    }
+
     func setStardustMask(_ mask: Int) { params[80] = Float(mask) }
 
     func setBassNote(_ n: Double) { params[30] = Float(n) }
@@ -304,6 +313,7 @@ final class Synth {
         let pCar = self.pCar, pMod = self.pMod, pInc = self.pInc, pIncM = self.pIncM
         let pAmp = self.pAmp, pDec = self.pDec, pIdx = self.pIdx, pAtk = self.pAtk
         let pSlide = self.pSlide, pPanL = self.pPanL, pPanR = self.pPanR, pGain = self.pGain
+        let pAtkInc = self.pAtkInc
         let pKind = self.pKind, pPh = self.pPh, pPInc = self.pPInc, pPA = self.pPA, pPD = self.pPD
         let modalTable = self.modalTable
         let srF: Float = Float(sr)
@@ -399,6 +409,8 @@ final class Synth {
             let sdLevel: Float = params[78]
             let sdIdle: Bool = params[79] > 0.5
             let sdMask: Int = Int(params[80])
+            let sdAttack: Float = params[81]
+            let sdFollow: Bool = params[82] > 0.5
             let spreadNow: Float = isMono ? 0 : min(1, params[23] * 1.6)
             let slideCoef: Float = expf(-1 / (0.03 * srF))
             let sdAtkInc: Float = 1 / (0.003 * srF)
@@ -924,6 +936,14 @@ final class Synth {
                             }
                             pGain[slot] = gk * (0.7 + 0.6 * rand01())
                         }
+                        let shiftN: Int = (sdKind == 5 || sdKind == 8) ? 24 : 12
+                        let fq: Double = sdKind >= 5 ? Double(440 * exp2f(Float(note - shiftN - 69) / 12)) : nf
+                        var atkSec: Float = 0.0003 * powf(1.6, sdAttack)
+                        if sdFollow {
+                            atkSec = 0.15 * powf(1.4, sdAttack) / Float(fq)
+                        }
+                        atkSec = min(0.05, max(0.0008, atkSec))
+                        pAtkInc[slot] = 1 / (atkSec * srF)
                         let pos: Float = (rand01() * 2 - 1) * spreadNow
                         let th: Float = (pos + 1) * Float.pi / 4
                         pPanL[slot] = cosf(th) * 1.4142
@@ -937,7 +957,7 @@ final class Synth {
                     if amp > 0.0005 {
                         var g: Float = 0
                         if pKind[k] > 0.5 {
-                            pAtk[k] = min(1, pAtk[k] + sdAtkInc)
+                            pAtk[k] = min(1, pAtk[k] + pAtkInc[k])
                             var acc: Float = 0
                             for j in 0..<5 {
                                 let idx: Int = k * 5 + j
@@ -957,7 +977,7 @@ final class Synth {
                             pMod[k] += pIncM[k] * bend
                             if pMod[k] >= 1 { pMod[k] -= 1 }
                             pSlide[k] *= slideCoef
-                            pAtk[k] = min(1, pAtk[k] + sdAtkInc)
+                            pAtk[k] = min(1, pAtk[k] + pAtkInc[k])
                             let ms: Float = sinf(twoPi * Float(pMod[k]))
                             let cs: Float = sinf(twoPi * Float(pCar[k]) + pIdx[k] * amp * ms)
                             g = cs * amp * pAtk[k] * pGain[k]

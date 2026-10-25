@@ -63,7 +63,7 @@ enum FactoryPresets {
         "spread": 5, "brightness": 5, "sweepSpeed": 4, "octVoices": 1, "octLevel": 8,
         "bassSound": 0, "bassLevel": 4, "bassDecay": 5, "pump": 0,
         "fmLevel": 0, "fmRatio": 0, "fmDepth": 3,
-        "sdDensity": 0, "sdKind": 0, "sdNotes": 0, "sdHeight": 5, "sdLength": 5, "sdBright": 5, "sdLevel": 6
+        "sdDensity": 0, "sdKind": 0, "sdNotes": 0, "sdHeight": 5, "sdLength": 5, "sdBright": 5, "sdLevel": 6, "sdAttack": 5, "sdFollow": 0
     ]
 
     private static func make(_ name: String, _ over: [String: Int], _ cells: [[Int]] = []) -> SoundPreset {
