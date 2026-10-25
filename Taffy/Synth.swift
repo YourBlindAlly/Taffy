@@ -914,13 +914,13 @@ final class Synth {
                             pDec[slot] = expf(-4 / (longest * srF))
                             pAmp[slot] = 1
                             pAtk[slot] = 0
-                            var gk: Float = 0.3
+                            var gk: Float = 0.22
                             if sdKind == 6 || sdKind == 7 {
-                                gk = 0.45
+                                gk = 0.32
                             } else if sdKind == 8 {
-                                gk = 0.25
+                                gk = 0.2
                             } else if sdKind == 9 {
-                                gk = 0.35
+                                gk = 0.25
                             }
                             pGain[slot] = gk * (0.7 + 0.6 * rand01())
                         }
