@@ -42,6 +42,11 @@ final class Conductor: ObservableObject {
     @Published var pump: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var bassStay: Bool = false { didSet { save() } }
     @Published var pulseBPM: Int = 0
+    @Published var pathStyle: PathStyle = .harmonic { didSet { resetHome(); save() } }
+    @Published var presets: [SoundPreset] = []
+    @Published var presetIndex = -1
+    @Published var randomness = 5 { didSet { save() } }
+    @Published var sus = 0
     @Published var octaveManual = 0.0
     @Published var inversion = 0
     @Published var viz = Viz()
@@ -83,6 +88,8 @@ final class Conductor: ObservableObject {
     private var curFinger = CGPoint.zero
     private var lastBucket = 0
     private var lastBPM = 110
+    private var undoSnapshot: SoundPreset?
+    private let susTick = UIImpactFeedbackGenerator(style: .rigid)
     private var tapTimes: [TimeInterval] = []
     private var pulseFromTap = false
     private var radiusBase = 10.0
@@ -140,6 +147,12 @@ final class Conductor: ObservableObject {
         bassDecay = number("bassDecay", 5, 1, 10)
         pump = number("pump", 0, 0, 10)
         bassStay = number("bassStay", 0, 0, 1) == 1
+        pathStyle = PathStyle(rawValue: number("pathStyle", 0, 0, 1)) ?? .harmonic
+        randomness = number("randomness", 5, 1, 10)
+        if let data = d.data(forKey: "soundPresets"),
+           let list = try? JSONDecoder().decode([SoundPreset].self, from: data) {
+            presets = list
+        }
         lastBPM = number("lastBPM", 110, 40, 220)
         if let saved = d.array(forKey: "modMatrix") as? [Int], saved.count == 28 {
             mod = saved
@@ -180,6 +193,8 @@ final class Conductor: ObservableObject {
         d.set(bassDecay, forKey: "bassDecay")
         d.set(pump, forKey: "pump")
         d.set(bassStay ? 1 : 0, forKey: "bassStay")
+        d.set(pathStyle.rawValue, forKey: "pathStyle")
+        d.set(randomness, forKey: "randomness")
         d.set(lastBPM, forKey: "lastBPM")
         d.set(choirVowels, forKey: "choirVowels")
         d.set(spread, forKey: "spread")
@@ -256,6 +271,16 @@ final class Conductor: ObservableObject {
     // MARK: Chord math
 
     private func offsets(step n: Int, t: Double, sector: Int) -> [Double] {
+        if pathStyle == .accompaniment {
+            if mode == .free {
+                let tc = min(t, Double(Harmony.maxSteps))
+                let lo = min(Int(tc), Harmony.maxSteps - 1)
+                let a = Accompaniment.voicing(scale: scale, sector: sector, ring: lo)
+                let b = Accompaniment.voicing(scale: scale, sector: sector, ring: lo + 1)
+                return Harmony.blend(a, b, tc - Double(lo))
+            }
+            return Accompaniment.voicing(scale: scale, sector: sector, ring: n).map { Double($0) }
+        }
         switch mode {
         case .locked:
             let d = Harmony.apply(base: lockedBase, steps: PathTables.locked[sector], count: n)
@@ -274,16 +299,35 @@ final class Conductor: ObservableObject {
     /// Inversion: raise the lowest notes an octave (positive) or lower the highest (negative).
     /// In Locked mode the bass stays on the drone root and only the upper voices turn over.
     private func voiced(_ raw: [Double]) -> [Double] {
-        if inversion == 0 { return raw }
         var out = raw
-        var idx: [Int] = mode == .locked ? [1, 2, 3] : [0, 1, 2, 3]
-        idx.sort { raw[$0] < raw[$1] }
-        if inversion > 0 {
-            for j in 0..<min(inversion, idx.count) { out[idx[j]] += 12 }
-        } else {
-            for j in 0..<min(-inversion, idx.count) { out[idx[idx.count - 1 - j]] -= 12 }
+        if inversion != 0 {
+            let keepBass: Bool = mode == .locked && pathStyle == .harmonic
+            var idx: [Int] = keepBass ? [1, 2, 3] : [0, 1, 2, 3]
+            idx.sort { raw[$0] < raw[$1] }
+            if inversion > 0 {
+                for j in 0..<min(inversion, idx.count) { out[idx[j]] += 12 }
+            } else {
+                for j in 0..<min(-inversion, idx.count) { out[idx[idx.count - 1 - j]] -= 12 }
+            }
         }
+        if sus != 0 { out = suspended(out) }
         return out
+    }
+
+    /// Replaces the third of a recognised chord with the 4th (sus4) or the 2nd (sus2).
+    private func suspended(_ offs: [Double]) -> [Double] {
+        let pitches: [Int] = offs.map { Int((rootMidi + $0).rounded()) }
+        let info = Harmony.describe(pitches: pitches)
+        if !info.recognized { return offs }
+        var res = offs
+        for i in 0..<res.count {
+            let rel = ((pitches[i] - info.rootPc) % 12 + 12) % 12
+            if rel == 3 || rel == 4 {
+                let goal = sus == 2 ? 2 : 5
+                res[i] += Double(goal - rel)
+            }
+        }
+        return res
     }
 
     private func pitchesFor(offsets: [Double]) -> [Int] {
@@ -346,11 +390,13 @@ final class Conductor: ObservableObject {
         if t > 0.35 {
             var ang = atan2(-dy, dx) * 180.0 / Double.pi
             if ang < 0 { ang += 360 }
-            let nearest = Int((ang / 60.0).rounded()) % 6
+            let width: Double = pathStyle == .accompaniment ? 45.0 : 60.0
+            let count: Int = pathStyle == .accompaniment ? 8 : 6
+            let nearest = Int((ang / width).rounded()) % count
             if nearest != curSector {
-                var diff = abs(ang - Double(curSector) * 60.0)
+                var diff = abs(ang - Double(curSector) * width)
                 if diff > 180 { diff = 360 - diff }
-                if diff > 38 { curSector = nearest }
+                if diff > width / 2 + 8 { curSector = nearest }
             }
         }
 
@@ -387,6 +433,7 @@ final class Conductor: ObservableObject {
     }
 
     private func commit() {
+        if pathStyle == .accompaniment { return }
         let n = mode == .free ? Int(min(curT, Double(Harmony.maxSteps)).rounded()) : curStep
         if n == 0 { return }
         switch mode {
@@ -651,6 +698,152 @@ final class Conductor: ObservableObject {
     func changePump(_ d: Int) { pump = min(10, max(0, pump + d)) }
     func toggleBassStay(_ d: Int) { bassStay.toggle() }
 
+    // MARK: Suspend (second finger held still, then slid)
+
+    func susBegan() {
+        sus = 4
+        susTick.impactOccurred()
+        reapplyNow()
+    }
+
+    func susMoved(dy: CGFloat) {
+        let want = dy > 22 ? 2 : 4
+        if want != sus {
+            sus = want
+            susTick.impactOccurred(intensity: 0.6)
+            reapplyNow()
+        }
+    }
+
+    func susEnded() {
+        if sus != 0 {
+            sus = 0
+            reapplyNow()
+        }
+    }
+
+    private func reapplyNow() {
+        if active || driftTimer != nil {
+            push(offsets: lastRaw, jump: false)
+        } else {
+            refreshIdleChord()
+        }
+    }
+
+    func cyclePathStyle(_ d: Int) {
+        pathStyle = pathStyle == .harmonic ? .accompaniment : .harmonic
+    }
+
+    // MARK: Saved sounds and the random sound
+
+    func announce(_ text: String) {
+        if UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification: .announcement, argument: text)
+        } else {
+            speak(text)
+        }
+    }
+
+    func currentSoundPreset(name: String) -> SoundPreset {
+        let ints: [String: Int] = [
+            "sound": sound.rawValue, "choirVowels": choirVowels, "wave": wave, "pulseWidth": pulseWidth,
+            "bloom": bloom, "release": release, "chorus": chorus, "spread": spread,
+            "brightness": brightness, "sweepSpeed": sweepSpeed, "octVoices": octVoices, "octLevel": octLevel,
+            "bassSound": bassSound, "bassLevel": bassLevel, "bassDecay": bassDecay, "pump": pump
+        ]
+        return SoundPreset(name: name, ints: ints, mod: mod)
+    }
+
+    func applySound(ints: [String: Int], mod newMod: [Int]) {
+        func pick(_ key: String, _ lo: Int, _ hi: Int) -> Int? {
+            guard let x = ints[key] else { return nil }
+            return min(hi, max(lo, x))
+        }
+        if let x = pick("sound", 0, SoundType.allCases.count - 1), let st = SoundType(rawValue: x) { sound = st }
+        if let x = pick("choirVowels", 0, 3) { choirVowels = x }
+        if let x = pick("wave", 0, 12) { wave = x }
+        if let x = pick("pulseWidth", 1, 9) { pulseWidth = x }
+        if let x = pick("bloom", 0, 10) { bloom = x }
+        if let x = pick("release", 0, 10) { release = x }
+        if let x = pick("chorus", 0, 10) { chorus = x }
+        if let x = pick("spread", 0, 10) { spread = x }
+        if let x = pick("brightness", 1, 10) { brightness = x }
+        if let x = pick("sweepSpeed", 1, 10) { sweepSpeed = x }
+        if let x = pick("octVoices", 0, 2) { octVoices = x }
+        if let x = pick("octLevel", 1, 10) { octLevel = x }
+        if let x = pick("bassSound", 0, 2) { bassSound = x }
+        if let x = pick("bassLevel", 0, 10) { bassLevel = x }
+        if let x = pick("bassDecay", 1, 10) { bassDecay = x }
+        if let x = pick("pump", 0, 10) { pump = x }
+        if newMod.count == 28 { mod = newMod }
+    }
+
+    private func savePresets() {
+        if let data = try? JSONEncoder().encode(presets) {
+            UserDefaults.standard.set(data, forKey: "soundPresets")
+        }
+    }
+
+    var presetName: String {
+        if presetIndex >= 0 && presetIndex < presets.count { return presets[presetIndex].name }
+        return presets.isEmpty ? "None saved" : "None selected"
+    }
+
+    func saveNewPreset() {
+        var same = 0
+        for p in presets where p.name.hasPrefix(sound.name) { same += 1 }
+        let p = currentSoundPreset(name: sound.name + " " + String(same + 1))
+        presets.append(p)
+        presetIndex = presets.count - 1
+        savePresets()
+        announce("Saved as " + p.name)
+    }
+
+    func replacePreset() {
+        if presetIndex < 0 || presetIndex >= presets.count { return }
+        let name = presets[presetIndex].name
+        presets[presetIndex] = currentSoundPreset(name: name)
+        savePresets()
+        announce("Updated " + name)
+    }
+
+    func deletePreset() {
+        if presetIndex < 0 || presetIndex >= presets.count { return }
+        let name = presets[presetIndex].name
+        presets.remove(at: presetIndex)
+        presetIndex = presets.isEmpty ? -1 : min(presetIndex, presets.count - 1)
+        savePresets()
+        announce("Deleted " + name)
+    }
+
+    func stepPreset(_ d: Int) {
+        if presets.isEmpty { return }
+        if presetIndex < 0 {
+            presetIndex = d > 0 ? 0 : presets.count - 1
+        } else {
+            presetIndex = (presetIndex + d + presets.count) % presets.count
+        }
+        let p = presets[presetIndex]
+        applySound(ints: p.ints, mod: p.mod)
+    }
+
+    func randomSound() {
+        undoSnapshot = currentSoundPreset(name: "previous")
+        let r = SoundRandomizer.make(wildness: randomness)
+        applySound(ints: r.ints, mod: r.mod)
+        presetIndex = -1
+        announce("Random sound: " + sound.name)
+    }
+
+    func undoRandom() {
+        guard let u = undoSnapshot else { return }
+        applySound(ints: u.ints, mod: u.mod)
+        undoSnapshot = nil
+        announce("Back to the previous sound")
+    }
+
+    func changeRandomness(_ d: Int) { randomness = min(10, max(1, randomness + d)) }
+
     func changeDriftTime(_ d: Int) { driftTime = min(10, max(1, driftTime + d)) }
     func changeReach(_ d: Int) { reach = min(10, max(1, reach + d)) }
 
@@ -700,6 +893,16 @@ final class Conductor: ObservableObject {
             speak("Home")
         case "c":
             speak(chordDescription())
+        case "p":
+            stepPreset(1)
+            announce(presetName)
+        case "o":
+            stepPreset(-1)
+            announce(presetName)
+        case "x":
+            randomSound()
+        case "z":
+            undoRandom()
         case "b":
             togglePulse()
             speak(pulseBPM == 0 ? "Pulse off" : "Pulse on")

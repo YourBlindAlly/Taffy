@@ -66,9 +66,27 @@ struct SettingsRows: View {
     @EnvironmentObject var conductor: Conductor
 
     var body: some View {
+        Section(header: Text("Saved sounds")) {
+            AdjustableRow(title: "Saved sound", value: conductor.presetName,
+                          onIncrement: { conductor.stepPreset(1) }, onDecrement: { conductor.stepPreset(-1) })
+            Button("Save as a new sound") { conductor.saveNewPreset() }
+            Button("Replace this saved sound") { conductor.replacePreset() }
+            Button("Delete this saved sound") { conductor.deletePreset() }
+            AdjustableRow(title: "Randomness", value: "\(conductor.randomness)",
+                          onIncrement: { conductor.changeRandomness(1) }, onDecrement: { conductor.changeRandomness(-1) })
+            Button {
+                conductor.randomSound()
+                conductor.setAudition(true)
+            } label: {
+                Label("Random sound", systemImage: "infinity")
+            }
+            Button("Undo random sound") { conductor.undoRandom() }
+        }
         Section {
             AdjustableRow(title: "Harmony", value: conductor.mode.name,
                           onIncrement: { conductor.cycleMode(1) }, onDecrement: { conductor.cycleMode(-1) })
+            AdjustableRow(title: "Path style", value: conductor.pathStyle.name,
+                          onIncrement: { conductor.cyclePathStyle(1) }, onDecrement: { conductor.cyclePathStyle(-1) })
             AdjustableRow(title: "Scale", value: conductor.scale.name,
                           onIncrement: { conductor.cycleScale(1) }, onDecrement: { conductor.cycleScale(-1) })
             AdjustableRow(title: "Root note", value: PitchNames.spoken[conductor.rootPc],
@@ -213,6 +231,10 @@ struct PlayView: View {
                     Button(action: openSettings) {
                         Text("Settings").frame(maxWidth: .infinity, minHeight: 52)
                     }
+                    Button(action: { conductor.randomSound() }) {
+                        Label("Random", systemImage: "infinity").frame(maxWidth: .infinity, minHeight: 52)
+                    }
+                    .accessibilityLabel("Random sound")
                     Button(action: {
                         conductor.allNotesOff()
                         onBack()

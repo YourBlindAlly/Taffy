@@ -10,6 +10,8 @@ final class SurfaceView: UIView {
     private var flickTime: TimeInterval = 0
     private var flickFired = false
     private var flickMoved: CGFloat = 0
+    private var holdWork: DispatchWorkItem?
+    private var susActive = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -50,6 +52,15 @@ final class SurfaceView: UIView {
                 flickTime = t.timestamp
                 flickFired = false
                 flickMoved = 0
+                susActive = false
+                holdWork?.cancel()
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self = self, self.flickTouch === t, !self.flickFired, self.flickMoved < 16 else { return }
+                    self.susActive = true
+                    self.conductor?.susBegan()
+                }
+                holdWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
             }
         }
     }
@@ -65,7 +76,9 @@ final class SurfaceView: UIView {
                 let dx = p.x - flickStart.x
                 let dy = p.y - flickStart.y
                 flickMoved = max(flickMoved, hypot(dx, dy))
-                if !flickFired && abs(dy) > 36 && abs(dy) > abs(dx) * 1.2 {
+                if susActive {
+                    conductor?.susMoved(dy: dy)
+                } else if !flickFired && abs(dy) > 36 && abs(dy) > abs(dx) * 1.2 {
                     flickFired = true
                     conductor?.flick(up: dy < 0)
                 }
@@ -89,9 +102,15 @@ final class SurfaceView: UIView {
             } else if t === edgeTouch {
                 edgeTouch = nil
             } else if t === flickTouch {
-                let quick = t.timestamp - flickTime < 0.22
-                if quick && !flickFired && flickMoved < 16 {
-                    conductor?.secondTap(time: t.timestamp)
+                holdWork?.cancel()
+                if susActive {
+                    susActive = false
+                    conductor?.susEnded()
+                } else {
+                    let quick = t.timestamp - flickTime < 0.22
+                    if quick && !flickFired && flickMoved < 16 {
+                        conductor?.secondTap(time: t.timestamp)
+                    }
                 }
                 flickTouch = nil
             }

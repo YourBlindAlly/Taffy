@@ -178,7 +178,12 @@ enum Harmony {
         Template(suffix: "madd9", spoken: " minor add 9", intervals: [0, 2, 3, 7], minor: true),
         Template(suffix: "7sus4", spoken: " 7 suspended 4", intervals: [0, 5, 7, 10], minor: false),
         Template(suffix: "7b5", spoken: " 7 flat 5", intervals: [0, 4, 6, 10], minor: false),
-        Template(suffix: "maj7b5", spoken: " major 7 flat 5", intervals: [0, 4, 6, 11], minor: false)
+        Template(suffix: "maj7b5", spoken: " major 7 flat 5", intervals: [0, 4, 6, 11], minor: false),
+        Template(suffix: "9", spoken: " 9", intervals: [0, 2, 4, 10], minor: false),
+        Template(suffix: "maj9", spoken: " major 9", intervals: [0, 2, 4, 11], minor: false),
+        Template(suffix: "m9", spoken: " minor 9", intervals: [0, 2, 3, 10], minor: true),
+        Template(suffix: "7b9", spoken: " 7 flat 9", intervals: [0, 1, 4, 10], minor: false),
+        Template(suffix: "13", spoken: " 13", intervals: [0, 4, 9, 10], minor: false)
     ]
 
     private static func pc(_ n: Int) -> Int { ((n % 12) + 12) % 12 }

@@ -3,7 +3,7 @@ import SwiftUI
 struct ElasticView: View {
     @ObservedObject var conductor: Conductor
 
-    private static let hues: [Double] = [0.12, 0.45, 0.58, 0.75, 0.0, 0.9]
+    private static let hues: [Double] = [0.12, 0.45, 0.58, 0.75, 0.0, 0.9, 0.3, 0.65]
 
     var body: some View {
         Canvas { context, size in
@@ -51,7 +51,7 @@ struct ElasticView: View {
             }
             path.closeSubpath()
 
-            let hue = ElasticView.hues[viz.sector % 6]
+            let hue = ElasticView.hues[viz.sector % 8]
             let bright = 0.6 + 0.4 * viz.tension
             let color = Color(hue: hue, saturation: 0.7, brightness: bright)
             context.fill(path, with: .color(color.opacity(0.35)))
