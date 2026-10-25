@@ -48,7 +48,8 @@ final class Conductor: ObservableObject {
     @Published var sdDensity: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var sdKind: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var sdNotes: Int = 0 { didSet { applyAudioSettings(); save() } }
-    @Published var sdHeight: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var sdLow: Int = 16 { didSet { applyAudioSettings(); save() } }
+    @Published var sdRange: Int = 2 { didSet { applyAudioSettings(); save() } }
     @Published var sdLength: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdBright: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdLevel: Int = 6 { didSet { applyAudioSettings(); save() } }
@@ -171,7 +172,8 @@ final class Conductor: ObservableObject {
         sdDensity = number("sdDensity", 0, 0, 10)
         sdKind = number("sdKind", 0, 0, 9)
         sdNotes = number("sdNotes", 0, 0, 2)
-        sdHeight = number("sdHeight", 5, 0, 10)
+        sdLow = number("sdLow", 16, 0, 20)
+        sdRange = number("sdRange", 2, 1, 4)
         sdLength = number("sdLength", 5, 1, 10)
         sdBright = number("sdBright", 5, 0, 10)
         sdLevel = number("sdLevel", 6, 0, 10)
@@ -234,7 +236,8 @@ final class Conductor: ObservableObject {
         d.set(sdDensity, forKey: "sdDensity")
         d.set(sdKind, forKey: "sdKind")
         d.set(sdNotes, forKey: "sdNotes")
-        d.set(sdHeight, forKey: "sdHeight")
+        d.set(sdLow, forKey: "sdLow")
+        d.set(sdRange, forKey: "sdRange")
         d.set(sdLength, forKey: "sdLength")
         d.set(sdBright, forKey: "sdBright")
         d.set(sdLevel, forKey: "sdLevel")
@@ -273,10 +276,11 @@ final class Conductor: ObservableObject {
         synth.setPump(Double(pump) / 12.0)
         synth.setFM(level: Double(fmLevel) / 10.0, ratio: Conductor.fmRatios[fmRatio], depth: Double(fmDepth) * 0.6)
         let rate: Double = sdDensity == 0 ? 0 : 0.15 * pow(1.55, Double(sdDensity))
-        synth.setStardust(rate: rate, kind: sdKind, lowNote: 72 + Int(Double(sdHeight) * 2.4),
+        synth.setStardust(rate: rate, kind: sdKind, lowNote: 36 + 3 * sdLow,
                           length: 0.4 * pow(1.26, Double(sdLength)), bright: 0.3 + 0.14 * Double(sdBright),
                           level: Double(sdLevel) / 10.0, idle: sdIdle)
         synth.setStardustAttack(Double(sdAttack), follow: sdFollow)
+        synth.setStardustSpan(12 * sdRange)
         updateStardustMask()
         synth.setChoirVowels(choirVowels)
         synth.setSpread(Double(spread) / 10.0)
@@ -852,7 +856,7 @@ final class Conductor: ObservableObject {
             "brightness": brightness, "sweepSpeed": sweepSpeed, "octVoices": octVoices, "octLevel": octLevel,
             "bassSound": bassSound, "bassLevel": bassLevel, "bassDecay": bassDecay, "pump": pump,
             "fmLevel": fmLevel, "fmRatio": fmRatio, "fmDepth": fmDepth, "sdDensity": sdDensity,
-            "sdKind": sdKind, "sdNotes": sdNotes, "sdHeight": sdHeight, "sdLength": sdLength,
+            "sdKind": sdKind, "sdNotes": sdNotes, "sdLow": sdLow, "sdRange": sdRange, "sdLength": sdLength,
             "sdBright": sdBright, "sdLevel": sdLevel, "sdAttack": sdAttack, "sdFollow": sdFollow ? 1 : 0
         ]
         return SoundPreset(name: name, ints: ints, mod: mod)
@@ -889,7 +893,8 @@ final class Conductor: ObservableObject {
         if let x = pick("sdDensity", 0, 10) { sdDensity = x }
         if let x = pick("sdKind", 0, 9) { sdKind = x }
         if let x = pick("sdNotes", 0, 2) { sdNotes = x }
-        if let x = pick("sdHeight", 0, 10) { sdHeight = x }
+        if let x = pick("sdLow", 0, 20) { sdLow = x }
+        if let x = pick("sdRange", 1, 4) { sdRange = x }
         if let x = pick("sdLength", 1, 10) { sdLength = x }
         if let x = pick("sdBright", 0, 10) { sdBright = x }
         if let x = pick("sdLevel", 0, 10) { sdLevel = x }
@@ -996,7 +1001,13 @@ final class Conductor: ObservableObject {
     func changeSDDensity(_ d: Int) { sdDensity = min(10, max(0, sdDensity + d)) }
     func changeSDKind(_ d: Int) { sdKind = ((sdKind + d) % 10 + 10) % 10 }
     func changeSDNotes(_ d: Int) { sdNotes = ((sdNotes + d) % 3 + 3) % 3 }
-    func changeSDHeight(_ d: Int) { sdHeight = min(10, max(0, sdHeight + d)) }
+    func changeSDLow(_ d: Int) { sdLow = min(20, max(0, sdLow + d)) }
+    func changeSDRange(_ d: Int) { sdRange = min(4, max(1, sdRange + d)) }
+    var sdLowName: String {
+        let midi = 36 + 3 * sdLow
+        return PitchNames.spoken[midi % 12] + " " + String(midi / 12 - 1)
+    }
+    var sdRangeName: String { return sdRange == 1 ? "One octave" : String(sdRange) + " octaves" }
     func changeSDLength(_ d: Int) { sdLength = min(10, max(1, sdLength + d)) }
     func changeSDBright(_ d: Int) { sdBright = min(10, max(0, sdBright + d)) }
     func changeSDLevel(_ d: Int) { sdLevel = min(10, max(0, sdLevel + d)) }

@@ -71,3 +71,6 @@ Stardust kinds 5-9 are modal (sums of decaying sine modes, five per grain, the f
 
 ## Stardust attack (2026-10-25)
 Every grain used a fixed 3 ms fade-in, which is a fraction of one cycle at low pitches (soft) and many cycles at high pitches (crisp). Now per-grain `pAtkInc`: "Stardust attack" 0-10 sets either a fixed time (0.3 ms to 33 ms) or, with "Attack follows pitch", a fixed number of cycles (0.15 to 4), clamped 0.8-50 ms. Defaults match the old behaviour (fixed, ~3 ms).
+
+## Stardust register (2026-10-25)
+`sdLow` (0-20, MIDI 36 + 3 * value, shown as a note name) is the lowest grain note and `sdRange` (1-4 octaves) its width; the old `sdHeight` and the per-kind octave shifts are gone, so a kind's pitch is exactly what the setting says. Existing saved sounds keep their other settings; their stardust register falls back to the default (lowest note C 6, two octaves).

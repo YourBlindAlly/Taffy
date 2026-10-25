@@ -183,20 +183,24 @@ struct SettingsRows: View {
                           onIncrement: { conductor.changeSDKind(1) }, onDecrement: { conductor.changeSDKind(-1) })
             AdjustableRow(title: "Stardust notes", value: conductor.sdNotesName,
                           onIncrement: { conductor.changeSDNotes(1) }, onDecrement: { conductor.changeSDNotes(-1) })
-            AdjustableRow(title: "Stardust height", value: "\(conductor.sdHeight)",
-                          onIncrement: { conductor.changeSDHeight(1) }, onDecrement: { conductor.changeSDHeight(-1) })
+            AdjustableRow(title: "Stardust lowest note", value: conductor.sdLowName,
+                          onIncrement: { conductor.changeSDLow(1) }, onDecrement: { conductor.changeSDLow(-1) })
+            AdjustableRow(title: "Stardust range", value: conductor.sdRangeName,
+                          onIncrement: { conductor.changeSDRange(1) }, onDecrement: { conductor.changeSDRange(-1) })
+            AdjustableRow(title: "Stardust level", value: "\(conductor.sdLevel)",
+                          onIncrement: { conductor.changeSDLevel(1) }, onDecrement: { conductor.changeSDLevel(-1) })
+            AdjustableRow(title: "Stardust when idle", value: conductor.sdIdle ? "Keeps going" : "Only while playing",
+                          onIncrement: { conductor.toggleSDIdle(1) }, onDecrement: { conductor.toggleSDIdle(-1) })
+        }
+        Section(header: Text("Stardust shape")) {
             AdjustableRow(title: "Stardust length", value: "\(conductor.sdLength)",
                           onIncrement: { conductor.changeSDLength(1) }, onDecrement: { conductor.changeSDLength(-1) })
             AdjustableRow(title: "Stardust brightness", value: "\(conductor.sdBright)",
                           onIncrement: { conductor.changeSDBright(1) }, onDecrement: { conductor.changeSDBright(-1) })
-            AdjustableRow(title: "Stardust level", value: "\(conductor.sdLevel)",
-                          onIncrement: { conductor.changeSDLevel(1) }, onDecrement: { conductor.changeSDLevel(-1) })
             AdjustableRow(title: "Stardust attack", value: "\(conductor.sdAttack)",
                           onIncrement: { conductor.changeSDAttack(1) }, onDecrement: { conductor.changeSDAttack(-1) })
             AdjustableRow(title: "Attack follows pitch", value: conductor.sdFollow ? "On, same softness at every pitch" : "Off, fixed time",
                           onIncrement: { conductor.toggleSDFollow(1) }, onDecrement: { conductor.toggleSDFollow(-1) })
-            AdjustableRow(title: "Stardust when idle", value: conductor.sdIdle ? "Keeps going" : "Only while playing",
-                          onIncrement: { conductor.toggleSDIdle(1) }, onDecrement: { conductor.toggleSDIdle(-1) })
         }
         Section {
             Button("Reset chord to home") { conductor.resetHome() }

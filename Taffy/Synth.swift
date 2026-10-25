@@ -140,6 +140,7 @@ final class Synth {
         pKind.initialize(repeating: 0, count: 16)
         pAtkInc.initialize(repeating: 0.01, count: 16)
         params[81] = 5
+        params[83] = 24
         pPh.initialize(repeating: 0, count: 80)
         pPInc.initialize(repeating: 0, count: 80)
         pPA.initialize(repeating: 0, count: 80)
@@ -264,6 +265,9 @@ final class Synth {
         params[81] = Float(max(0, min(10, attack)))
         params[82] = follow ? 1 : 0
     }
+
+    /// How many semitones above the lowest note the grains may reach.
+    func setStardustSpan(_ semitones: Int) { params[83] = Float(max(12, min(48, semitones))) }
 
     func setStardustMask(_ mask: Int) { params[80] = Float(mask) }
 
@@ -411,6 +415,7 @@ final class Synth {
             let sdMask: Int = Int(params[80])
             let sdAttack: Float = params[81]
             let sdFollow: Bool = params[82] > 0.5
+            let sdSpan: Float = max(12, params[83])
             let spreadNow: Float = isMono ? 0 : min(1, params[23] * 1.6)
             let slideCoef: Float = expf(-1 / (0.03 * srF))
             let sdAtkInc: Float = 1 / (0.003 * srF)
@@ -870,8 +875,8 @@ final class Synth {
                             }
                         }
                         var note: Int = sdLow + 7
-                        for _ in 0..<12 {
-                            let cand: Int = sdLow + Int(rand01() * 24)
+                        for _ in 0..<24 {
+                            let cand: Int = sdLow + Int(rand01() * sdSpan)
                             if ((sdMask >> (cand % 12)) & 1) == 1 {
                                 note = cand
                                 break
@@ -904,10 +909,7 @@ final class Synth {
                         if sdKind >= 5 {
                             // struck metal, wood, glass or bowl: a handful of sine modes with their own ring times
                             let mk: Int = (sdKind - 5) * 15
-                            var shift: Int = 12
-                            if sdKind == 5 || sdKind == 8 { shift = 24 }
-                            let mnote: Int = note - shift
-                            let mf: Double = Double(440 * exp2f(Float(mnote - 69) / 12))
+                            let mf: Double = nf
                             var longest: Float = 0.1
                             for j in 0..<5 {
                                 let idx: Int = slot * 5 + j
@@ -936,8 +938,7 @@ final class Synth {
                             }
                             pGain[slot] = gk * (0.7 + 0.6 * rand01())
                         }
-                        let shiftN: Int = (sdKind == 5 || sdKind == 8) ? 24 : 12
-                        let fq: Double = sdKind >= 5 ? Double(440 * exp2f(Float(note - shiftN - 69) / 12)) : nf
+                        let fq: Double = nf
                         var atkSec: Float = 0.0003 * powf(1.6, sdAttack)
                         if sdFollow {
                             atkSec = 0.15 * powf(1.4, sdAttack) / Float(fq)
