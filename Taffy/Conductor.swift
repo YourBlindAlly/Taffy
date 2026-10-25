@@ -42,6 +42,17 @@ final class Conductor: ObservableObject {
     @Published var pump: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var bassStay: Bool = false { didSet { save() } }
     @Published var pulseBPM: Int = 0
+    @Published var fmLevel: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var fmRatio: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var fmDepth: Int = 3 { didSet { applyAudioSettings(); save() } }
+    @Published var sdDensity: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var sdKind: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var sdNotes: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var sdHeight: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var sdLength: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var sdBright: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var sdLevel: Int = 6 { didSet { applyAudioSettings(); save() } }
+    @Published var sdIdle: Bool = false { didSet { applyAudioSettings(); save() } }
     @Published var pathStyle: PathStyle = .harmonic { didSet { resetHome(); save() } }
     @Published var presets: [SoundPreset] = []
     @Published var presetIndex = -1
@@ -53,11 +64,11 @@ final class Conductor: ObservableObject {
 
     static let edgeWidth: CGFloat = 56
 
-    static let destNames = ["brightness", "wave shape", "pulse width", "detune", "choir vowel", "octave layer", "chorus"]
+    static let destNames = ["brightness", "wave shape", "pulse width", "detune", "choir vowel", "octave layer", "chorus", "FM depth", "stardust density"]
     static let srcNames = ["bloom", "stretch", "press", "slow sweep"]
     /// Index destination * 4 + source. Bloom and stretch brightening and stretch detune match the older fixed behaviour.
     static var factoryMod: [Int] {
-        var m = [Int](repeating: 0, count: 28)
+        var m = [Int](repeating: 0, count: 36)
         m[0 * 4 + 0] = 10
         m[0 * 4 + 1] = 10
         m[0 * 4 + 3] = 2
@@ -148,14 +159,25 @@ final class Conductor: ObservableObject {
         pump = number("pump", 0, 0, 10)
         bassStay = number("bassStay", 0, 0, 1) == 1
         pathStyle = PathStyle(rawValue: number("pathStyle", 0, 0, 1)) ?? .harmonic
+        fmLevel = number("fmLevel", 0, 0, 10)
+        fmRatio = number("fmRatio", 0, 0, 6)
+        fmDepth = number("fmDepth", 3, 0, 10)
+        sdDensity = number("sdDensity", 0, 0, 10)
+        sdKind = number("sdKind", 0, 0, 4)
+        sdNotes = number("sdNotes", 0, 0, 2)
+        sdHeight = number("sdHeight", 5, 0, 10)
+        sdLength = number("sdLength", 5, 1, 10)
+        sdBright = number("sdBright", 5, 0, 10)
+        sdLevel = number("sdLevel", 6, 0, 10)
+        sdIdle = number("sdIdle", 0, 0, 1) == 1
         randomness = number("randomness", 5, 1, 10)
         if let data = d.data(forKey: "soundPresets"),
            let list = try? JSONDecoder().decode([SoundPreset].self, from: data) {
             presets = list
         }
         lastBPM = number("lastBPM", 110, 40, 220)
-        if let saved = d.array(forKey: "modMatrix") as? [Int], saved.count == 28 {
-            mod = saved
+        if let saved = d.array(forKey: "modMatrix") as? [Int], saved.count == 28 || saved.count == 36 {
+            mod = saved + [Int](repeating: 0, count: 36 - saved.count)
         } else {
             var m = Conductor.factoryMod
             m[0 * 4 + 1] = number("tensionBright", 10, 0, 10)
@@ -194,6 +216,17 @@ final class Conductor: ObservableObject {
         d.set(pump, forKey: "pump")
         d.set(bassStay ? 1 : 0, forKey: "bassStay")
         d.set(pathStyle.rawValue, forKey: "pathStyle")
+        d.set(fmLevel, forKey: "fmLevel")
+        d.set(fmRatio, forKey: "fmRatio")
+        d.set(fmDepth, forKey: "fmDepth")
+        d.set(sdDensity, forKey: "sdDensity")
+        d.set(sdKind, forKey: "sdKind")
+        d.set(sdNotes, forKey: "sdNotes")
+        d.set(sdHeight, forKey: "sdHeight")
+        d.set(sdLength, forKey: "sdLength")
+        d.set(sdBright, forKey: "sdBright")
+        d.set(sdLevel, forKey: "sdLevel")
+        d.set(sdIdle ? 1 : 0, forKey: "sdIdle")
         d.set(randomness, forKey: "randomness")
         d.set(lastBPM, forKey: "lastBPM")
         d.set(choirVowels, forKey: "choirVowels")
@@ -223,6 +256,12 @@ final class Conductor: ObservableObject {
         synth.setBassLevel(Double(bassLevel) / 10.0)
         synth.setBassDecay(0.08 * pow(1.3, Double(bassDecay)))
         synth.setPump(Double(pump) / 12.0)
+        synth.setFM(level: Double(fmLevel) / 10.0, ratio: Conductor.fmRatios[fmRatio], depth: Double(fmDepth) * 0.6)
+        let rate: Double = sdDensity == 0 ? 0 : 0.15 * pow(1.55, Double(sdDensity))
+        synth.setStardust(rate: rate, kind: sdKind, lowNote: 72 + Int(Double(sdHeight) * 2.4),
+                          length: 0.4 * pow(1.26, Double(sdLength)), bright: 0.3 + 0.14 * Double(sdBright),
+                          level: Double(sdLevel) / 10.0, idle: sdIdle)
+        updateStardustMask()
         synth.setChoirVowels(choirVowels)
         synth.setSpread(Double(spread) / 10.0)
         synth.setMono(monoOut)
@@ -265,6 +304,7 @@ final class Conductor: ObservableObject {
     private func refreshIdleChord() {
         if !active && driftTimer == nil {
             lastPitches = pitchesFor(offsets: offsets(step: 0, t: 0, sector: 0))
+            updateStardustMask()
         }
     }
 
@@ -339,6 +379,7 @@ final class Conductor: ObservableObject {
         let v = voiced(offsets)
         synth.setNotes(v.map { rootMidi + $0 }, jump: jump)
         lastPitches = v.map { Int((rootMidi + $0).rounded()) }
+        updateStardustMask()
         let lowest: Double = (v.min() ?? 0) + rootMidi
         synth.setBassNote(lowest - Double(bassOctave) * 12)
     }
@@ -591,11 +632,11 @@ final class Conductor: ObservableObject {
         mod = m
     }
     func factoryMods() { mod = Conductor.factoryMod }
-    func clearMods() { mod = [Int](repeating: 0, count: 28) }
+    func clearMods() { mod = [Int](repeating: 0, count: 36) }
 
     var modSummary: String {
         var parts: [String] = []
-        for d in 0..<7 {
+        for d in 0..<9 {
             for s in 0..<4 {
                 let v = mod[d * 4 + s]
                 if v != 0 {
@@ -749,7 +790,10 @@ final class Conductor: ObservableObject {
             "sound": sound.rawValue, "choirVowels": choirVowels, "wave": wave, "pulseWidth": pulseWidth,
             "bloom": bloom, "release": release, "chorus": chorus, "spread": spread,
             "brightness": brightness, "sweepSpeed": sweepSpeed, "octVoices": octVoices, "octLevel": octLevel,
-            "bassSound": bassSound, "bassLevel": bassLevel, "bassDecay": bassDecay, "pump": pump
+            "bassSound": bassSound, "bassLevel": bassLevel, "bassDecay": bassDecay, "pump": pump,
+            "fmLevel": fmLevel, "fmRatio": fmRatio, "fmDepth": fmDepth, "sdDensity": sdDensity,
+            "sdKind": sdKind, "sdNotes": sdNotes, "sdHeight": sdHeight, "sdLength": sdLength,
+            "sdBright": sdBright, "sdLevel": sdLevel
         ]
         return SoundPreset(name: name, ints: ints, mod: mod)
     }
@@ -775,7 +819,19 @@ final class Conductor: ObservableObject {
         if let x = pick("bassLevel", 0, 10) { bassLevel = x }
         if let x = pick("bassDecay", 1, 10) { bassDecay = x }
         if let x = pick("pump", 0, 10) { pump = x }
-        if newMod.count == 28 { mod = newMod }
+        if newMod.count == 28 || newMod.count == 36 {
+            mod = newMod + [Int](repeating: 0, count: 36 - newMod.count)
+        }
+        if let x = pick("fmLevel", 0, 10) { fmLevel = x }
+        if let x = pick("fmRatio", 0, 6) { fmRatio = x }
+        if let x = pick("fmDepth", 0, 10) { fmDepth = x }
+        if let x = pick("sdDensity", 0, 10) { sdDensity = x }
+        if let x = pick("sdKind", 0, 4) { sdKind = x }
+        if let x = pick("sdNotes", 0, 2) { sdNotes = x }
+        if let x = pick("sdHeight", 0, 10) { sdHeight = x }
+        if let x = pick("sdLength", 1, 10) { sdLength = x }
+        if let x = pick("sdBright", 0, 10) { sdBright = x }
+        if let x = pick("sdLevel", 0, 10) { sdLevel = x }
     }
 
     private func savePresets() {
@@ -843,6 +899,44 @@ final class Conductor: ObservableObject {
     }
 
     func changeRandomness(_ d: Int) { randomness = min(10, max(1, randomness + d)) }
+
+    // MARK: FM layer and stardust
+
+    static let fmRatios: [Double] = [1.0, 2.0, 3.0, 4.0, 1.5, 3.5, 1.414]
+    static let fmRatioNames = ["Same pitch", "Octave", "Octave and a fifth", "Two octaves", "Fifth", "Bell", "Soft bell"]
+    static let sdKindNames = ["Stars", "Sprinkles", "Raindrops", "Dew drops", "Dust"]
+    static let sdNotesNames = ["Chord tones", "Scale", "Pentatonic"]
+
+    var fmRatioName: String { return Conductor.fmRatioNames[min(6, max(0, fmRatio))] }
+    var sdKindName: String { return Conductor.sdKindNames[min(4, max(0, sdKind))] }
+    var sdNotesName: String { return Conductor.sdNotesNames[min(2, max(0, sdNotes))] }
+
+    func changeFMLevel(_ d: Int) { fmLevel = min(10, max(0, fmLevel + d)) }
+    func changeFMRatio(_ d: Int) { fmRatio = ((fmRatio + d) % 7 + 7) % 7 }
+    func changeFMDepth(_ d: Int) { fmDepth = min(10, max(0, fmDepth + d)) }
+    func changeSDDensity(_ d: Int) { sdDensity = min(10, max(0, sdDensity + d)) }
+    func changeSDKind(_ d: Int) { sdKind = ((sdKind + d) % 5 + 5) % 5 }
+    func changeSDNotes(_ d: Int) { sdNotes = ((sdNotes + d) % 3 + 3) % 3 }
+    func changeSDHeight(_ d: Int) { sdHeight = min(10, max(0, sdHeight + d)) }
+    func changeSDLength(_ d: Int) { sdLength = min(10, max(1, sdLength + d)) }
+    func changeSDBright(_ d: Int) { sdBright = min(10, max(0, sdBright + d)) }
+    func changeSDLevel(_ d: Int) { sdLevel = min(10, max(0, sdLevel + d)) }
+    func toggleSDIdle(_ d: Int) { sdIdle.toggle() }
+
+    /// Which pitch classes the grains may use: the sounding chord, the whole scale, or its pentatonic subset.
+    func updateStardustMask() {
+        var mask = 0
+        if sdNotes == 0 {
+            for p in lastPitches { mask |= 1 << (((p % 12) + 12) % 12) }
+        } else if sdNotes == 1 {
+            for iv in scale.intervals { mask |= 1 << ((rootPc + iv) % 12) }
+        } else {
+            let pick: [Int] = scale.tonicIsMinor ? [0, 2, 3, 4, 6] : [0, 1, 2, 4, 5]
+            for k in pick { mask |= 1 << ((rootPc + scale.intervals[k]) % 12) }
+        }
+        if mask == 0 { mask = 0xFFF }
+        synth.setStardustMask(mask)
+    }
 
     func changeDriftTime(_ d: Int) { driftTime = min(10, max(1, driftTime + d)) }
     func changeReach(_ d: Int) { reach = min(10, max(1, reach + d)) }

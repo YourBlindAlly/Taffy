@@ -29,11 +29,21 @@ enum SoundRandomizer {
         ints["sweepSpeed"] = Int.random(in: 1...8)
         ints["octVoices"] = Int.random(in: 0...2)
         ints["octLevel"] = Int.random(in: 5...9)
+        ints["fmLevel"] = Int.random(in: 0..<10) < 3 ? Int.random(in: 2...5) : 0
+        ints["fmRatio"] = Int.random(in: 0...6)
+        ints["fmDepth"] = Int.random(in: 1...5)
+        ints["sdDensity"] = Int.random(in: 0..<10) < 5 ? Int.random(in: 1...5) : 0
+        ints["sdKind"] = Int.random(in: 0...4)
+        ints["sdNotes"] = Int.random(in: 0...2)
+        ints["sdHeight"] = Int.random(in: 3...8)
+        ints["sdLength"] = Int.random(in: 3...8)
+        ints["sdBright"] = Int.random(in: 3...8)
+        ints["sdLevel"] = Int.random(in: 4...7)
 
         var mod = Conductor.factoryMod
         let extra = 1 + w / 2
         for _ in 0..<extra {
-            let dest = Int.random(in: 0..<7)
+            let dest = Int.random(in: 0..<9)
             let src = Int.random(in: 0..<4)
             var amount = Int.random(in: 2...(4 + w / 2))
             let chance = w < 5 ? 2 : 4

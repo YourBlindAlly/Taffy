@@ -32,11 +32,13 @@ final class Synth {
     // 16 octave manual, 17 octave from bloom, 18 octave from stretch, 19 octave voices (0 top, 1 top two, 2 all), 20 octave level,
     // 21 choir vowel set, 22 mono output, 23 stereo spread, 24 press (finger contact growth 0-1), 25 sweep rate Hz,
     // 26 bass trigger request, 27 bass velocity, 28 pulse interval seconds (0 = off), 29 pulse re-phase request,
-    // 30 bass note (MIDI), 31 bass sound (0 pluck, 1 synth), 60 bass level, 61 bass decay seconds, 62 pump amount,
-    // 32...59 modulation amounts (normalised -1...1), index 32 + destination * 4 + source.
+    // 30 bass note (MIDI), 31 bass sound (0 pluck, 1 synth, 2 sine sub),
+    // 70 fm level, 71 fm ratio, 72 fm depth, 73 stardust rate Hz, 74 kind, 75 lowest note, 76 length, 77 brightness, 78 level, 79 idle, 80 pitch mask,
+    // 100 bass level, 101 bass decay, 102 pump (moved from 60...62),
+    // 32...67 modulation amounts (normalised -1...1), index 32 + destination * 4 + source.
     // destinations: 0 brightness, 1 wave, 2 pulse width, 3 detune, 4 vowel, 5 octave layer, 6 chorus.
     // sources: 0 bloom, 1 stretch, 2 press, 3 slow sweep.
-    private let params = UnsafeMutablePointer<Float>.allocate(capacity: 64)
+    private let params = UnsafeMutablePointer<Float>.allocate(capacity: 128)
     private let target = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let cur = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let lp1 = UnsafeMutablePointer<Float>.allocate(capacity: 8)
@@ -54,10 +56,24 @@ final class Synth {
     private let delay = UnsafeMutablePointer<Float>.allocate(capacity: chorusSize)
     private let delayW = UnsafeMutablePointer<Int>.allocate(capacity: 1)
     private let bassF = UnsafeMutablePointer<Float>.allocate(capacity: 16)   // 0 attack, 1 decay env, 2 filter env, 3 lp1, 4 lp2, 5 pitch, 6 pump env
-    private let bassD = UnsafeMutablePointer<Double>.allocate(capacity: 4)   // 0 phase, 1 sub phase, 2 samples to next pulse
+    private let bassD = UnsafeMutablePointer<Double>.allocate(capacity: 4)   // 0 phase, 1 sub phase, 2 samples to next pulse, 3 samples to next stardust grain
+    private let phc = UnsafeMutablePointer<Double>.allocate(capacity: 8)
+    private let phm = UnsafeMutablePointer<Double>.allocate(capacity: 8)
+    private let pCar = UnsafeMutablePointer<Double>.allocate(capacity: 16)
+    private let pMod = UnsafeMutablePointer<Double>.allocate(capacity: 16)
+    private let pInc = UnsafeMutablePointer<Double>.allocate(capacity: 16)
+    private let pIncM = UnsafeMutablePointer<Double>.allocate(capacity: 16)
+    private let pAmp = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    private let pDec = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    private let pIdx = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    private let pAtk = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    private let pSlide = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    private let pPanL = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    private let pPanR = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    private let pGain = UnsafeMutablePointer<Float>.allocate(capacity: 16)
 
     init() {
-        params.initialize(repeating: 0, count: 64)
+        params.initialize(repeating: 0, count: 128)
         params[2] = 0.5
         params[3] = 0.7
         params[4] = 0.05
@@ -75,8 +91,12 @@ final class Synth {
         params[25] = 0.16
         params[27] = 0.9
         params[30] = 36
-        params[60] = 0.4
-        params[61] = 0.3
+        params[100] = 0.4
+        params[101] = 0.3
+        params[71] = 1
+        params[76] = 1
+        params[77] = 1
+        params[78] = 0.6
         target.initialize(repeating: 60, count: 8)
         cur.initialize(repeating: 60, count: 8)
         lp1.initialize(repeating: 0, count: 8)
@@ -95,6 +115,20 @@ final class Synth {
         delayW.initialize(to: 0)
         bassF.initialize(repeating: 0, count: 16)
         bassD.initialize(repeating: 0, count: 4)
+        phc.initialize(repeating: 0, count: 8)
+        phm.initialize(repeating: 0, count: 8)
+        pCar.initialize(repeating: 0, count: 16)
+        pMod.initialize(repeating: 0, count: 16)
+        pInc.initialize(repeating: 0, count: 16)
+        pIncM.initialize(repeating: 0, count: 16)
+        pAmp.initialize(repeating: 0, count: 16)
+        pDec.initialize(repeating: 0.999, count: 16)
+        pIdx.initialize(repeating: 0, count: 16)
+        pAtk.initialize(repeating: 1, count: 16)
+        pSlide.initialize(repeating: 0, count: 16)
+        pPanL.initialize(repeating: 1, count: 16)
+        pPanR.initialize(repeating: 1, count: 16)
+        pGain.initialize(repeating: 0, count: 16)
 
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -178,11 +212,30 @@ final class Synth {
     func setPulseWidth(_ w: Double) { params[11] = Float(max(0.05, min(0.95, w))) }
     func setReleaseTime(_ seconds: Double) { params[12] = Float(max(0.02, min(4, seconds))) }
     func setOctaveManual(_ a: Double) { params[16] = Float(max(0, min(1, a))) }
+    func setFM(level: Double, ratio: Double, depth: Double) {
+        params[70] = Float(max(0, min(1, level)))
+        params[71] = Float(max(0.1, ratio))
+        params[72] = Float(max(0, min(8, depth)))
+    }
+
+    func setStardust(rate: Double, kind: Int, lowNote: Int, length: Double, bright: Double, level: Double, idle: Bool) {
+        params[73] = Float(max(0, rate))
+        params[74] = Float(kind)
+        params[75] = Float(lowNote)
+        params[76] = Float(max(0.1, length))
+        params[77] = Float(max(0, bright))
+        params[78] = Float(max(0, min(1, level)))
+        params[79] = idle ? 1 : 0
+    }
+
+    /// Bit n set = pitch class n (C = 0) may be used by stardust grains.
+    func setStardustMask(_ mask: Int) { params[80] = Float(mask) }
+
     func setBassNote(_ n: Double) { params[30] = Float(n) }
     func setBassKind(_ k: Int) { params[31] = Float(k) }
-    func setBassLevel(_ a: Double) { params[60] = Float(max(0, min(1, a))) }
-    func setBassDecay(_ seconds: Double) { params[61] = Float(max(0.03, min(3, seconds))) }
-    func setPump(_ a: Double) { params[62] = Float(max(0, min(1, a))) }
+    func setBassLevel(_ a: Double) { params[100] = Float(max(0, min(1, a))) }
+    func setBassDecay(_ seconds: Double) { params[101] = Float(max(0.03, min(3, seconds))) }
+    func setPump(_ a: Double) { params[102] = Float(max(0, min(1, a))) }
     func setPulse(interval: Double, rephase: Bool) {
         params[28] = Float(max(0, interval))
         if rephase { params[29] = 1 }
@@ -194,9 +247,9 @@ final class Synth {
     func setPress(_ a: Double) { params[24] = Float(max(0, min(1, a))) }
     func setSweepHz(_ hz: Double) { params[25] = Float(max(0.01, min(8, hz))) }
 
-    /// 28 amounts in -10...10, index destination * 4 + source.
+    /// 36 amounts in -10...10, index destination * 4 + source.
     func setModulation(_ values: [Int]) {
-        for i in 0..<28 where i < values.count {
+        for i in 0..<36 where i < values.count {
             params[32 + i] = Float(values[i]) * 0.1
         }
     }
@@ -220,6 +273,10 @@ final class Synth {
         let envState = self.envState, lfo = self.lfo, noise = self.noise
         let delay = self.delay, delayW = self.delayW
         let bassF = self.bassF, bassD = self.bassD
+        let phc = self.phc, phm = self.phm
+        let pCar = self.pCar, pMod = self.pMod, pInc = self.pInc, pIncM = self.pIncM
+        let pAmp = self.pAmp, pDec = self.pDec, pIdx = self.pIdx, pAtk = self.pAtk
+        let pSlide = self.pSlide, pPanL = self.pPanL, pPanR = self.pPanR, pGain = self.pGain
         let srF: Float = Float(sr)
         let twoPi: Float = 2 * Float.pi
 
@@ -273,9 +330,9 @@ final class Synth {
             let isMono: Bool = params[22] > 0.5
             let pulseSec: Float = params[28]
             let bassKind: Int = Int(params[31])
-            let bassLevel: Float = params[60]
-            let bassDecayTc: Float = max(0.03, params[61])
-            let pumpAmt: Float = params[62]
+            let bassLevel: Float = params[100]
+            let bassDecayTc: Float = max(0.03, params[101])
+            let pumpAmt: Float = params[102]
             let intervalSamples: Double = Double(pulseSec) * sr
             var pendingFire: Bool = false
             if params[26] > 0.5 {
@@ -300,6 +357,21 @@ final class Synth {
             var bPh: Double = bassD[0]
             var bSub: Double = bassD[1]
             var bCount: Double = bassD[2]
+            let fmLevel: Float = params[70]
+            let fmRatio: Double = Double(params[71])
+            let fmBase: Float = params[72]
+            let sdBase: Float = params[73]
+            let sdKind: Int = Int(params[74])
+            let sdLow: Int = Int(params[75])
+            let sdLength: Float = max(0.1, params[76])
+            let sdBright: Float = params[77]
+            let sdLevel: Float = params[78]
+            let sdIdle: Bool = params[79] > 0.5
+            let sdMask: Int = Int(params[80])
+            let spreadNow: Float = isMono ? 0 : min(1, params[23] * 1.6)
+            let slideCoef: Float = expf(-1 / (0.03 * srF))
+            let sdAtkInc: Float = 1 / (0.003 * srF)
+            var sdCount: Double = bassD[3]
             if params[5] > 0.5 {
                 params[5] = 0
                 if envState[0] < 0.02 {
@@ -353,6 +425,10 @@ final class Synth {
             var bloom: Float = envState[1]
             var octSmooth: Float = envState[2]
             var rng: UInt32 = noise[0]
+            func rand01() -> Float {
+                rng = rng &* 1664525 &+ 1013904223
+                return Float(rng >> 8) / 16777216.0
+            }
             var w: Int = delayW[0]
             let mask: Int = chorusSize - 1
             let wowInc: Double = 0.55 / sr
@@ -446,6 +522,14 @@ final class Synth {
                 let chorusA: Float = mc(6, 0) * bloom + mc(6, 1) * srcS
                 let chorusMod: Float = 0.5 * (chorusA + mc(6, 2) * srcP + mc(6, 3) * sweep)
                 let chorusEff: Float = min(1, max(0, chorusBase + chorusMod))
+
+                let fmA: Float = mc(7, 0) * bloom + mc(7, 1) * srcS
+                let fmSum: Float = fmA + mc(7, 2) * srcP + mc(7, 3) * sweep
+                let fmIdx: Float = min(8, max(0, fmBase + 4 * fmSum)) * (0.5 + 0.5 * bloom)
+
+                let sdA: Float = mc(8, 0) * bloom + mc(8, 1) * srcS
+                let sdSum: Float = sdA + mc(8, 2) * srcP + mc(8, 3) * sweep
+                let sdRateNow: Float = max(0, sdBase + 10 * sdSum)
                 let cutoff: Float = min(rawCut, 0.45 * srF)
                 let a: Float = 1 - expf(-twoPi * cutoff / srF)
                 let octCut: Float = min(cutoff * 2, 0.45 * srF)
@@ -614,6 +698,15 @@ final class Synth {
                         lp2[v] += aV * (lp1[v] - lp2[v])
                         vOut = lp2[v] * level
                     }
+                    if fmLevel > 0.001 {
+                        phc[v] += freq / sr
+                        if phc[v] >= 1 { phc[v] -= 1 }
+                        phm[v] += freq * fmRatio / sr
+                        if phm[v] >= 1 { phm[v] -= 1 }
+                        let modS: Float = sinf(twoPi * Float(phm[v]))
+                        let fmv: Float = sinf(twoPi * Float(phc[v]) + fmIdx * modS)
+                        vOut += fmv * fmLevel * level * 0.5
+                    }
                     mixL += vOut * panL[v]
                     mixR += vOut * panR[v]
                 }
@@ -715,8 +808,84 @@ final class Synth {
                     bassS = bl2 * atkPos * bassLevel * 0.7
                 }
 
-                outL[i] = left + bassS
-                outR[i] = right + bassS
+
+                // stardust: random bell-like grains drawn from the current harmony
+                let sdOn: Bool = sdIdle || env > 0.05
+                if sdOn && sdRateNow > 0.01 {
+                    sdCount -= 1
+                    if sdCount <= 0 {
+                        let u: Float = rand01() * 0.999 + 0.0005
+                        sdCount = Double(-logf(u)) * sr / Double(sdRateNow)
+                        var slot: Int = 0
+                        var quiet: Float = 10
+                        for k in 0..<16 {
+                            if pAmp[k] < quiet {
+                                quiet = pAmp[k]
+                                slot = k
+                            }
+                        }
+                        var note: Int = sdLow + 7
+                        for _ in 0..<12 {
+                            let cand: Int = sdLow + Int(rand01() * 24)
+                            if ((sdMask >> (cand % 12)) & 1) == 1 {
+                                note = cand
+                                break
+                            }
+                        }
+                        let nf: Double = Double(440 * exp2f(Float(note - 69) / 12))
+                        var ratio: Float = 3.5
+                        var gidx: Float = 2.2
+                        var dec: Float = 2.2
+                        var gainK: Float = 0.5
+                        var slide: Float = 0
+                        if sdKind == 1 {
+                            ratio = 2; gidx = 1.4; dec = 0.3; gainK = 0.45
+                        } else if sdKind == 2 {
+                            ratio = 1; gidx = 0.6; dec = 0.35; gainK = 0.55; slide = 1
+                        } else if sdKind == 3 {
+                            ratio = 1; gidx = 0.25; dec = 1.6; gainK = 0.5
+                        } else if sdKind == 4 {
+                            ratio = 5.01; gidx = 3; dec = 0.12; gainK = 0.35
+                        }
+                        pInc[slot] = nf / sr
+                        pIncM[slot] = nf * Double(ratio) / sr
+                        pIdx[slot] = gidx * sdBright
+                        pDec[slot] = expf(-4 / (dec * sdLength * srF))
+                        pAmp[slot] = 1
+                        pAtk[slot] = 0
+                        pSlide[slot] = slide
+                        pGain[slot] = gainK * (0.7 + 0.6 * rand01())
+                        let pos: Float = (rand01() * 2 - 1) * spreadNow
+                        let th: Float = (pos + 1) * Float.pi / 4
+                        pPanL[slot] = cosf(th) * 1.4142
+                        pPanR[slot] = sinf(th) * 1.4142
+                    }
+                }
+                var spL: Float = 0
+                var spR: Float = 0
+                for k in 0..<16 {
+                    let amp: Float = pAmp[k]
+                    if amp > 0.0005 {
+                        let bend: Double = Double(1 - 0.3 * pSlide[k])
+                        pCar[k] += pInc[k] * bend
+                        if pCar[k] >= 1 { pCar[k] -= 1 }
+                        pMod[k] += pIncM[k] * bend
+                        if pMod[k] >= 1 { pMod[k] -= 1 }
+                        pSlide[k] *= slideCoef
+                        pAtk[k] = min(1, pAtk[k] + sdAtkInc)
+                        let ms: Float = sinf(twoPi * Float(pMod[k]))
+                        let cs: Float = sinf(twoPi * Float(pCar[k]) + pIdx[k] * amp * ms)
+                        let g: Float = cs * amp * pAtk[k] * pGain[k]
+                        spL += g * pPanL[k]
+                        spR += g * pPanR[k]
+                        pAmp[k] = amp * pDec[k]
+                    }
+                }
+                let sdGate: Float = sdIdle ? 1 : min(1, env * 3)
+                let sdScale: Float = sdLevel * master * sdGate
+
+                outL[i] = left + bassS + spL * sdScale
+                outR[i] = right + bassS + spR * sdScale
                 w = (w + 1) & mask
             }
             bassF[0] = atkPos
@@ -729,6 +898,7 @@ final class Synth {
             bassD[0] = bPh
             bassD[1] = bSub
             bassD[2] = bCount
+            bassD[3] = sdCount
             envState[0] = env
             envState[1] = bloom
             envState[2] = octSmooth
