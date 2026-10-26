@@ -52,6 +52,10 @@ final class Conductor: ObservableObject {
     @Published var sdRange: Int = 2 { didSet { applyAudioSettings(); save() } }
     @Published var sdLength: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdBright: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var softness: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var zBuzz: Int = 6 { didSet { applyAudioSettings(); save() } }
+    @Published var zHiss: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var zMetal: Int = 4 { didSet { applyAudioSettings(); save() } }
     @Published var sdLevel: Int = 3 { didSet { applyAudioSettings(); save() } }
     @Published var sdAttack: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdFollow: Bool = false { didSet { applyAudioSettings(); save() } }
@@ -183,6 +187,10 @@ final class Conductor: ObservableObject {
         }
         sdIdle = number("sdIdle", 0, 0, 1) == 1
         sdAttack = number("sdAttack", 5, 0, 10)
+        softness = number("softness", 5, 0, 10)
+        zBuzz = number("zBuzz", 6, 0, 10)
+        zHiss = number("zHiss", 5, 0, 10)
+        zMetal = number("zMetal", 4, 0, 10)
         sdFollow = number("sdFollow", 0, 0, 1) == 1
         randomness = number("randomness", 5, 1, 10)
         if let data = d.data(forKey: "soundPresets"),
@@ -247,6 +255,10 @@ final class Conductor: ObservableObject {
         d.set(sdLevel, forKey: "sdLevel")
         d.set(sdIdle ? 1 : 0, forKey: "sdIdle")
         d.set(sdAttack, forKey: "sdAttack")
+        d.set(softness, forKey: "softness")
+        d.set(zBuzz, forKey: "zBuzz")
+        d.set(zHiss, forKey: "zHiss")
+        d.set(zMetal, forKey: "zMetal")
         d.set(sdFollow ? 1 : 0, forKey: "sdFollow")
         d.set(randomness, forKey: "randomness")
         d.set(lastBPM, forKey: "lastBPM")
@@ -264,11 +276,13 @@ final class Conductor: ObservableObject {
         synth.setMaster(v * v * 1.2)
         synth.setBrightness(Double(brightness - 1) / 9.0)
         synth.setSound(sound.rawValue)
-        synth.setBloom(Double(bloom) * 0.4)
+        synth.setBloom(bloom == 0 ? 0 : 1.2 * pow(1.38, Double(bloom - 3)))
+        synth.setSoftness(Double(softness))
+        synth.setZephyr(buzz: Double(zBuzz) / 10.0, hiss: Double(zHiss) / 10.0, metal: Double(zMetal) / 10.0)
         synth.setChorus(Double(chorus) / 10.0)
         synth.setWave(Double(wave) / 4.0)
         synth.setPulseWidth(Double(pulseWidth) / 10.0)
-        synth.setReleaseTime(0.03 * pow(1.55, Double(release)))
+        synth.setReleaseTime(0.03 * pow(1.6, Double(release)))
         synth.setOctaveVoices(octVoices)
         synth.setOctaveLevel(Double(octLevel) / 10.0)
         synth.setOctaveManual(octaveManual)
@@ -861,7 +875,8 @@ final class Conductor: ObservableObject {
             "bassSound": bassSound, "bassLevel": bassLevel, "bassDecay": bassDecay, "pump": pump,
             "fmLevel": fmLevel, "fmRatio": fmRatio, "fmDepth": fmDepth, "sdDensity": sdDensity,
             "sdKind": sdKind, "sdNotes": sdNotes, "sdLow": sdLow, "sdRange": sdRange, "sdLength": sdLength,
-            "sdBright": sdBright, "sdLevel": sdLevel, "sdAttack": sdAttack, "sdFollow": sdFollow ? 1 : 0
+            "sdBright": sdBright, "sdLevel": sdLevel, "sdAttack": sdAttack, "sdFollow": sdFollow ? 1 : 0,
+            "softness": softness, "zBuzz": zBuzz, "zHiss": zHiss, "zMetal": zMetal
         ]
         return SoundPreset(name: name, ints: ints, mod: mod)
     }
@@ -903,6 +918,10 @@ final class Conductor: ObservableObject {
         if let x = pick("sdBright", 0, 10) { sdBright = x }
         if let x = pick("sdLevel", 0, 10) { sdLevel = x }
         if let x = pick("sdAttack", 0, 10) { sdAttack = x }
+        if let x = pick("softness", 0, 10) { softness = x }
+        if let x = pick("zBuzz", 0, 10) { zBuzz = x }
+        if let x = pick("zHiss", 0, 10) { zHiss = x }
+        if let x = pick("zMetal", 0, 10) { zMetal = x }
         if let x = pick("sdFollow", 0, 1) { sdFollow = x == 1 }
         batching = false
         applyAudioSettings()
@@ -1018,6 +1037,10 @@ final class Conductor: ObservableObject {
     func toggleSDIdle(_ d: Int) { sdIdle.toggle() }
     func changeSDAttack(_ d: Int) { sdAttack = min(10, max(0, sdAttack + d)) }
     func toggleSDFollow(_ d: Int) { sdFollow.toggle() }
+    func changeSoftness(_ d: Int) { softness = min(10, max(0, softness + d)) }
+    func changeZBuzz(_ d: Int) { zBuzz = min(10, max(0, zBuzz + d)) }
+    func changeZHiss(_ d: Int) { zHiss = min(10, max(0, zHiss + d)) }
+    func changeZMetal(_ d: Int) { zMetal = min(10, max(0, zMetal + d)) }
 
     /// Which pitch classes the grains may use: the sounding chord, the whole scale, or its pentatonic subset.
     func updateStardustMask() {

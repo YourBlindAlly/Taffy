@@ -43,6 +43,9 @@ final class Synth {
     private let cur = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let lp1 = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let lp2 = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+    private let tm = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+    private let zh = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+    private let nbS = UnsafeMutablePointer<Float>.allocate(capacity: 4)
     private let ph1 = UnsafeMutablePointer<Double>.allocate(capacity: 8)
     private let ph2 = UnsafeMutablePointer<Double>.allocate(capacity: 8)
     private let ph3 = UnsafeMutablePointer<Double>.allocate(capacity: 8)
@@ -108,6 +111,13 @@ final class Synth {
         cur.initialize(repeating: 60, count: 8)
         lp1.initialize(repeating: 0, count: 8)
         lp2.initialize(repeating: 0, count: 8)
+        tm.initialize(repeating: 0, count: 8)
+        zh.initialize(repeating: 0, count: 8)
+        nbS.initialize(repeating: 0, count: 4)
+        params[84] = 5
+        params[85] = 0.6
+        params[86] = 0.5
+        params[87] = 0.4
         ph1.initialize(repeating: 0, count: 8)
         ph2.initialize(repeating: 0.37, count: 8)
         ph3.initialize(repeating: 0.11, count: 8)
@@ -237,11 +247,11 @@ final class Synth {
     func setMaster(_ m: Double) { params[3] = Float(max(0, min(1.5, m))) }
     func setGlide(_ seconds: Double) { params[4] = Float(max(0.003, seconds)) }
     func setSound(_ s: Int) { params[6] = Float(s) }
-    func setBloom(_ seconds: Double) { params[7] = Float(max(0, min(6, seconds))) }
+    func setBloom(_ seconds: Double) { params[7] = Float(max(0, min(14, seconds))) }
     func setChorus(_ c: Double) { params[8] = Float(max(0, min(1, c))) }
     func setWave(_ w: Double) { params[10] = Float(max(0, min(3, w))) }
     func setPulseWidth(_ w: Double) { params[11] = Float(max(0.05, min(0.95, w))) }
-    func setReleaseTime(_ seconds: Double) { params[12] = Float(max(0.02, min(4, seconds))) }
+    func setReleaseTime(_ seconds: Double) { params[12] = Float(max(0.02, min(6, seconds))) }
     func setOctaveManual(_ a: Double) { params[16] = Float(max(0, min(1, a))) }
     func setFM(level: Double, ratio: Double, depth: Double) {
         params[70] = Float(max(0, min(1, level)))
@@ -268,6 +278,14 @@ final class Synth {
 
     /// How many semitones above the lowest note the grains may reach.
     func setStardustSpan(_ semitones: Int) { params[83] = Float(max(12, min(48, semitones))) }
+
+    /// softness 0...10 tames saw-based sounds; buzz, hiss, metal 0...1 shape the Zephyr sound.
+    func setSoftness(_ softness: Double) { params[84] = Float(max(0, min(10, softness))) }
+    func setZephyr(buzz: Double, hiss: Double, metal: Double) {
+        params[85] = Float(max(0, min(1, buzz)))
+        params[86] = Float(max(0, min(1, hiss)))
+        params[87] = Float(max(0, min(1, metal)))
+    }
 
     func setStardustMask(_ mask: Int) { params[80] = Float(mask) }
 
@@ -308,6 +326,7 @@ final class Synth {
     private func makeSource(sampleRate sr: Double) -> AVAudioSourceNode {
         let params = self.params, target = self.target, cur = self.cur
         let lp1 = self.lp1, lp2 = self.lp2, fs = self.fs
+        let tm = self.tm, zh = self.zh, nbS = self.nbS
         let ph1 = self.ph1, ph2 = self.ph2, ph3 = self.ph3, phx = self.phx
         let panL = self.panL, panR = self.panR
         let envState = self.envState, lfo = self.lfo, noise = self.noise
@@ -452,10 +471,12 @@ final class Synth {
                 baseCut = 400; rangeCut = 3000; detBase = 8; detRange = 6; trim = 0.34
             } else if sound == 10 {
                 baseCut = 2000; rangeCut = 6000; detBase = 1.5; detRange = 10; trim = 0.27
+            } else if sound == 11 {
+                baseCut = 2500; rangeCut = 6000; detBase = 3; detRange = 5; trim = 0.42
             }
 
             let slew: Float = 1 - expf(-1 / (glide * srF))
-            let attackTc: Float = 0.06 + 0.22 * bloomSec
+            let attackTc: Float = max(0.1, 0.06 + 0.22 * bloomSec)
             let attack: Float = 1 - expf(-1 / (attackTc * srF))
             let release: Float = 1 - expf(-1 / (releaseTc * srF))
             let envCoef: Float = gate > 0.5 ? attack : release
@@ -465,6 +486,21 @@ final class Synth {
             let bloomDown: Float = 1 - expf(-1 / (1.5 * srF))
             let bloomCoef: Float = gate > 0.5 ? bloomUp : bloomDown
             let bloomAmt: Float = min(1, bloomSec)
+            let softness: Float = params[84]
+            let softApply: Bool = softness > 0.05 && (sound == 0 || sound == 1 || sound == 4 || sound == 5 || sound == 8 || sound == 9)
+            let softK: Float = 24 * powf(0.78, softness)
+            let zBuzz: Float = params[85]
+            let zHiss: Float = params[86]
+            let zMetal: Float = params[87]
+            let zVoiced: Float = 0.8
+            let aN1: Float = 1 - expf(-twoPi * 4000 / srF)
+            let aN2: Float = 1 - expf(-twoPi * 9000 / srF)
+            let burstCoef: Float = expf(-1 / (0.05 * srF))
+            var nl1: Float = nbS[0]
+            var nl2: Float = nbS[1]
+            var burstEnv: Float = nbS[2]
+            let prevGate: Float = nbS[3]
+            if gate > 0.5 && prevGate < 0.5 { burstEnv = 1 }
             let sweepInc: Double = Double(params[25]) / sr
             let vibInc: Double = 5.2 / sr
             let chorusInc: Double = 0.4 / sr
@@ -585,6 +621,11 @@ final class Synth {
 
                 rng = rng &* 1664525 &+ 1013904223
                 let nz: Float = Float(Int32(bitPattern: rng)) / 2147483648.0
+                nl1 += aN1 * (nz - nl1)
+                let nh: Float = nz - nl1
+                nl2 += aN2 * (nh - nl2)
+                let nb: Float = nl2
+                burstEnv *= burstCoef
 
                 // choir vowel: ooh at the start, opening towards ahh as it blooms
                 let open: Float = min(1, max(0, openRaw))
@@ -737,10 +778,34 @@ final class Synth {
                             let t4: Float = sinf(2 * twoPi * Float(ph3[v]))
                             let warmth: Float = 0.08 + 0.2 * bloom
                             x = 0.4 * (t1 + t2 + t3) + warmth * t4
+                        } else if sound == 11 {
+                            // Zephyr: a thin high-passed buzz, hiss chopped at the note's pitch, and a few metallic partials
+                            ph3[v] += freq * 2.756 / sr
+                            if ph3[v] >= 1 { ph3[v] -= 1 }
+                            let k4: Int = v * 4 + 2
+                            phx[k4] += freq * 5.404 / sr
+                            if phx[k4] >= 1 { phx[k4] -= 1 }
+                            var zp: Double = ph1[v] + 0.12
+                            if zp >= 1 { zp -= 1 }
+                            let pulseZ: Float = 0.6 * Float(polyBlepSaw(ph1[v], inc1) - polyBlepSaw(zp, inc1))
+                            let aHP: Float = 1 - expf(-twoPi * min(4 * Float(freq), 0.4 * srF) / srF)
+                            zh[v] += aHP * (pulseZ - zh[v])
+                            let buzzZ: Float = pulseZ - zh[v]
+                            let chop: Float = 1 - zVoiced + zVoiced * (0.5 + 0.5 * sinf(twoPi * Float(ph2[v])))
+                            let hissZ: Float = nb * chop * 2.5
+                            let met1: Float = sinf(twoPi * Float(ph3[v]))
+                            let met2: Float = sinf(twoPi * Float(phx[k4]))
+                            x = zBuzz * buzzZ + zHiss * hissZ + zMetal * (0.5 * met1 + 0.3 * met2)
                         } else {
                             let s1: Float = osc(ph1[v], inc1, pulseW, w0, w1, w2, w3)
                             let s2: Float = osc(ph2[v], inc2, pulseW, w0, w1, w2, w3)
                             x = 0.5 * (s1 + s2)
+                        }
+                        if softApply {
+                            // tame the saw: roll its upper harmonics off at a fixed multiple of the note's own pitch
+                            let aT: Float = 1 - expf(-twoPi * min(softK * Float(freq), 0.45 * srF) / srF)
+                            tm[v] += aT * (x - tm[v])
+                            x = tm[v]
                         }
                         lp1[v] += aV * (x - lp1[v])
                         lp2[v] += aV * (lp1[v] - lp2[v])
@@ -995,8 +1060,9 @@ final class Synth {
                 let sdGate: Float = sdIdle ? 1 : min(1, env * 3)
                 let sdScale: Float = sdLevel * master * sdGate * 0.7
 
-                outL[i] = left + bassS + spL * sdScale
-                outR[i] = right + bassS + spR * sdScale
+                let burstS: Float = sound == 11 ? nb * burstEnv * 0.25 * master * zHiss : 0
+                outL[i] = left + bassS + spL * sdScale + burstS
+                outR[i] = right + bassS + spR * sdScale + burstS
                 w = (w + 1) & mask
             }
             bassF[0] = atkPos
@@ -1014,6 +1080,10 @@ final class Synth {
             envState[0] = env
             envState[1] = bloom
             envState[2] = octSmooth
+            nbS[0] = nl1
+            nbS[1] = nl2
+            nbS[2] = burstEnv
+            nbS[3] = gate
             noise[0] = rng
             delayW[0] = w
         }

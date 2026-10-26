@@ -208,6 +208,23 @@ struct SettingsRows: View {
     }
 }
 
+struct SettingsRowsMore: View {
+    @EnvironmentObject var conductor: Conductor
+
+    var body: some View {
+        Section(header: Text("Tone")) {
+            AdjustableRow(title: "Saw softness", value: "\(conductor.softness)",
+                          onIncrement: { conductor.changeSoftness(1) }, onDecrement: { conductor.changeSoftness(-1) })
+            AdjustableRow(title: "Zephyr buzz", value: "\(conductor.zBuzz)",
+                          onIncrement: { conductor.changeZBuzz(1) }, onDecrement: { conductor.changeZBuzz(-1) })
+            AdjustableRow(title: "Zephyr hiss", value: "\(conductor.zHiss)",
+                          onIncrement: { conductor.changeZHiss(1) }, onDecrement: { conductor.changeZHiss(-1) })
+            AdjustableRow(title: "Zephyr metal", value: "\(conductor.zMetal)",
+                          onIncrement: { conductor.changeZMetal(1) }, onDecrement: { conductor.changeZMetal(-1) })
+        }
+    }
+}
+
 struct StartView: View {
     let onPlay: () -> Void
 
@@ -220,6 +237,7 @@ struct StartView: View {
                     }
                 }
                 SettingsRows()
+                SettingsRowsMore()
             }
             .navigationTitle("Taffy")
         }
@@ -236,6 +254,7 @@ struct SettingsSheet: View {
         NavigationView {
             Form {
                 SettingsRows()
+                SettingsRowsMore()
                 Section {
                     Button("Back to the start screen") { onLeave() }
                 }

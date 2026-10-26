@@ -29,6 +29,9 @@ enum SoundRandomizer {
         ints["sweepSpeed"] = Int.random(in: 1...8)
         ints["octVoices"] = Int.random(in: 0...2)
         ints["octLevel"] = Int.random(in: 5...9)
+        ints["zBuzz"] = Int.random(in: 3...8)
+        ints["zHiss"] = Int.random(in: 3...8)
+        ints["zMetal"] = Int.random(in: 1...7)
         ints["fmLevel"] = Int.random(in: 0..<10) < 3 ? Int.random(in: 2...5) : 0
         ints["fmRatio"] = Int.random(in: 0...6)
         ints["fmDepth"] = Int.random(in: 1...5)
@@ -64,7 +67,8 @@ enum FactoryPresets {
         "spread": 5, "brightness": 5, "sweepSpeed": 4, "octVoices": 1, "octLevel": 8,
         "bassSound": 0, "bassLevel": 4, "bassDecay": 5, "pump": 0,
         "fmLevel": 0, "fmRatio": 0, "fmDepth": 3,
-        "sdDensity": 0, "sdKind": 0, "sdNotes": 0, "sdLow": 16, "sdRange": 2, "sdLength": 5, "sdBright": 5, "sdLevel": 3, "sdAttack": 5, "sdFollow": 0
+        "sdDensity": 0, "sdKind": 0, "sdNotes": 0, "sdLow": 16, "sdRange": 2, "sdLength": 5, "sdBright": 5, "sdLevel": 3, "sdAttack": 5, "sdFollow": 0,
+        "softness": 5, "zBuzz": 6, "zHiss": 5, "zMetal": 4
     ]
 
     private static func make(_ name: String, _ over: [String: Int], _ cells: [[Int]] = []) -> SoundPreset {

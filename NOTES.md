@@ -77,3 +77,6 @@ Every grain used a fixed 3 ms fade-in, which is a fraction of one cycle at low p
 
 ## Stardust loudness (2026-10-25)
 Overall Stardust gain x0.7, default level 3 (was 6; stored level reset once via `sdLevelV2`), random picks 2-4, factory sounds 3, and grains above 800 Hz are scaled by (800/f)^0.45 to offset the ear's sensitivity to high frequencies.
+
+## Stage 1 of the calm-and-ethereal round (2026-10-26)
+Saw softness (0-10, default 5): per-voice one-pole low-pass on the saw-based sounds at 24 * 0.78^n times the note's own frequency, so every pitch is tamed alike; applies to sounds 0, 1, 4, 5, 8, 9. Min attack time constant 0.1 s. Zephyr (sound 11): narrow pulse high-passed at 4 x f, shared 4-9 kHz noise band chopped by the note's own phase (voiced fricative), partials at 2.756 and 5.404 x f (bar modes), onset burst of noise. Bloom now 1.2 s * 1.38^(n-3) (up to ~11 s), release time constant 0.03 * 1.6^n.
