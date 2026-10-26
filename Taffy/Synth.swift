@@ -21,6 +21,17 @@ private let chorusSize = 8192
 final class Synth {
     private let engine = AVAudioEngine()
     private let reverb = AVAudioUnitReverb()
+    private let echo = AVAudioUnitDelay()
+    private let shimPitch = AVAudioUnitTimePitch()
+    private let shimMixer = AVAudioMixerNode()
+    private let preMixer = AVAudioMixerNode()
+    private var reverbSize = 1
+    private var loadedReverbSize = -1
+    private var reverbWet: Float = 32
+    private var echoWet: Float = 0
+    private var echoTime: Double = 0.5
+    private var echoFeedback: Float = 40
+    private var shimmerAmt: Double = 0
     private var source: AVAudioSourceNode?
     private let monoMixer = AVAudioMixerNode()
     private var wiredFormat: AVAudioFormat?
@@ -195,14 +206,57 @@ final class Synth {
             engine.attach(node)
             engine.attach(reverb)
             engine.attach(monoMixer)
-            engine.connect(node, to: reverb, format: format)
+            engine.attach(echo)
+            engine.attach(shimPitch)
+            engine.attach(shimMixer)
+            engine.attach(preMixer)
+            // the source feeds an echo and, in parallel, an octave-up shimmer; both meet before the reverb
+            engine.connect(node, to: [AVAudioConnectionPoint(node: echo, bus: 0), AVAudioConnectionPoint(node: shimPitch, bus: 0)], fromBus: 0, format: format)
+            engine.connect(echo, to: preMixer, format: format)
+            engine.connect(shimPitch, to: shimMixer, format: format)
+            engine.connect(shimMixer, to: preMixer, format: format)
+            engine.connect(preMixer, to: reverb, format: format)
             wiredFormat = format
             wireOutput()
-            reverb.loadFactoryPreset(.largeHall)
-            reverb.wetDryMix = 32
+            applyEffects()
             source = node
         }
         try? engine.start()
+    }
+
+    /// size 0 room, 1 hall, 2 big hall, 3 cathedral. wet 0...100.
+    func setReverb(size: Int, wet: Double) {
+        reverbSize = min(3, max(0, size))
+        reverbWet = Float(max(0, min(100, wet)))
+        applyEffects()
+    }
+
+    func setEcho(wet: Double, time: Double, feedback: Double) {
+        echoWet = Float(max(0, min(100, wet)))
+        echoTime = max(0.05, min(2, time))
+        echoFeedback = Float(max(0, min(90, feedback)))
+        applyEffects()
+    }
+
+    func setShimmer(_ amount: Double) {
+        shimmerAmt = max(0, min(1, amount))
+        applyEffects()
+    }
+
+    private func applyEffects() {
+        if loadedReverbSize != reverbSize {
+            let presets: [AVAudioUnitReverbPreset] = [.mediumRoom, .largeHall, .largeHall2, .cathedral]
+            reverb.loadFactoryPreset(presets[reverbSize])
+            loadedReverbSize = reverbSize
+        }
+        reverb.wetDryMix = reverbWet
+        echo.delayTime = echoTime
+        echo.feedback = echoFeedback
+        echo.lowPassCutoff = 3500
+        echo.wetDryMix = echoWet
+        shimPitch.pitch = 1200
+        shimPitch.bypass = shimmerAmt < 0.01
+        shimMixer.outputVolume = Float(shimmerAmt * 0.6)
     }
 
     /// Stereo goes straight on; mono sums the reverb output through a one-channel mixer so left and right match exactly.

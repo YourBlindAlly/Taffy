@@ -32,6 +32,11 @@ enum SoundRandomizer {
         ints["zBuzz"] = Int.random(in: 3...8)
         ints["zHiss"] = Int.random(in: 3...8)
         ints["zMetal"] = Int.random(in: 1...7)
+        ints["reverbSize"] = Int.random(in: 1...3)
+        ints["reverbAmt"] = Int.random(in: 3...7)
+        ints["echoAmt"] = Int.random(in: 0..<10) < 4 ? Int.random(in: 1...3) : 0
+        ints["shimmer"] = Int.random(in: 0..<10) < 4 ? Int.random(in: 1...4) : 0
+        ints["tuning"] = Int.random(in: 0...1)
         ints["fmLevel"] = Int.random(in: 0..<10) < 3 ? Int.random(in: 2...5) : 0
         ints["fmRatio"] = Int.random(in: 0...6)
         ints["fmDepth"] = Int.random(in: 1...5)
@@ -68,7 +73,8 @@ enum FactoryPresets {
         "bassSound": 0, "bassLevel": 4, "bassDecay": 5, "pump": 0,
         "fmLevel": 0, "fmRatio": 0, "fmDepth": 3,
         "sdDensity": 0, "sdKind": 0, "sdNotes": 0, "sdLow": 16, "sdRange": 2, "sdLength": 5, "sdBright": 5, "sdLevel": 3, "sdAttack": 5, "sdFollow": 0,
-        "softness": 5, "zBuzz": 6, "zHiss": 5, "zMetal": 4
+        "softness": 5, "zBuzz": 6, "zHiss": 5, "zMetal": 4,
+        "reverbSize": 1, "reverbAmt": 4, "echoAmt": 0, "echoTime": 6, "echoFb": 4, "shimmer": 0, "tuning": 0
     ]
 
     private static func make(_ name: String, _ over: [String: Int], _ cells: [[Int]] = []) -> SoundPreset {
@@ -94,6 +100,19 @@ enum FactoryPresets {
         make("Singing bowls", ["sound": 10, "bloom": 7, "release": 8, "chorus": 2, "sdDensity": 2, "sdKind": 8, "sdNotes": 0,
                                "sdLow": 5, "sdRange": 1, "sdLength": 8, "sdLevel": 3]),
         make("Bottle bells", ["sound": 3, "bloom": 3, "chorus": 4, "sdDensity": 3, "sdKind": 9, "sdNotes": 2,
-                              "sdLow": 11, "sdLength": 5, "sdLevel": 3])
+                              "sdLow": 11, "sdLength": 5, "sdLevel": 3]),
+        make("Zephyr air", ["sound": 11, "bloom": 7, "release": 8, "chorus": 5, "reverbSize": 3, "reverbAmt": 6,
+                            "shimmer": 3, "echoAmt": 2, "tuning": 1]),
+        make("Still water", ["sound": 10, "bloom": 8, "release": 9, "chorus": 3, "sdDensity": 2, "sdKind": 3, "sdLevel": 3,
+                             "reverbSize": 3, "reverbAmt": 7, "shimmer": 2, "tuning": 1]),
+        make("Bowl garden", ["sound": 10, "bloom": 7, "release": 9, "chorus": 2, "sdDensity": 2, "sdKind": 8, "sdLow": 5,
+                             "sdRange": 1, "sdLength": 8, "sdLevel": 3, "reverbSize": 3, "reverbAmt": 6, "tuning": 1]),
+        make("Sunrise pad", ["sound": 4, "softness": 8, "bloom": 9, "release": 9, "chorus": 6, "reverbSize": 2,
+                             "reverbAmt": 6, "shimmer": 4, "tuning": 1]),
+        make("Ghost choir", ["sound": 2, "bloom": 8, "release": 9, "chorus": 5, "reverbSize": 3, "reverbAmt": 7,
+                             "shimmer": 5, "echoAmt": 3, "tuning": 1]),
+        make("Wind and chimes", ["sound": 6, "bloom": 7, "release": 8, "sdDensity": 3, "sdKind": 5, "sdNotes": 2,
+                                 "sdLow": 6, "sdRange": 2, "sdLevel": 3, "reverbSize": 3, "reverbAmt": 6, "shimmer": 2,
+                                 "tuning": 1])
     ]
 }

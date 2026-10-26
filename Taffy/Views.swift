@@ -212,6 +212,20 @@ struct SettingsRowsMore: View {
     @EnvironmentObject var conductor: Conductor
 
     var body: some View {
+        Section(header: Text("Space")) {
+            AdjustableRow(title: "Reverb size", value: conductor.reverbSizeName,
+                          onIncrement: { conductor.cycleReverbSize(1) }, onDecrement: { conductor.cycleReverbSize(-1) })
+            AdjustableRow(title: "Reverb amount", value: "\(conductor.reverbAmt)",
+                          onIncrement: { conductor.changeReverbAmt(1) }, onDecrement: { conductor.changeReverbAmt(-1) })
+            AdjustableRow(title: "Echo amount", value: "\(conductor.echoAmt)",
+                          onIncrement: { conductor.changeEchoAmt(1) }, onDecrement: { conductor.changeEchoAmt(-1) })
+            AdjustableRow(title: "Echo time", value: "\(conductor.echoTime)",
+                          onIncrement: { conductor.changeEchoTime(1) }, onDecrement: { conductor.changeEchoTime(-1) })
+            AdjustableRow(title: "Echo feedback", value: "\(conductor.echoFb)",
+                          onIncrement: { conductor.changeEchoFb(1) }, onDecrement: { conductor.changeEchoFb(-1) })
+            AdjustableRow(title: "Shimmer", value: "\(conductor.shimmer)",
+                          onIncrement: { conductor.changeShimmer(1) }, onDecrement: { conductor.changeShimmer(-1) })
+        }
         Section(header: Text("Tone")) {
             AdjustableRow(title: "Saw softness", value: "\(conductor.softness)",
                           onIncrement: { conductor.changeSoftness(1) }, onDecrement: { conductor.changeSoftness(-1) })
@@ -221,6 +235,8 @@ struct SettingsRowsMore: View {
                           onIncrement: { conductor.changeZHiss(1) }, onDecrement: { conductor.changeZHiss(-1) })
             AdjustableRow(title: "Zephyr metal", value: "\(conductor.zMetal)",
                           onIncrement: { conductor.changeZMetal(1) }, onDecrement: { conductor.changeZMetal(-1) })
+            AdjustableRow(title: "Tuning", value: conductor.tuningName,
+                          onIncrement: { conductor.toggleTuning(1) }, onDecrement: { conductor.toggleTuning(-1) })
         }
     }
 }

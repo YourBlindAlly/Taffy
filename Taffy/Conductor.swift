@@ -52,6 +52,13 @@ final class Conductor: ObservableObject {
     @Published var sdRange: Int = 2 { didSet { applyAudioSettings(); save() } }
     @Published var sdLength: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdBright: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var reverbSize: Int = 1 { didSet { applyAudioSettings(); save() } }
+    @Published var reverbAmt: Int = 4 { didSet { applyAudioSettings(); save() } }
+    @Published var echoAmt: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var echoTime: Int = 6 { didSet { applyAudioSettings(); save() } }
+    @Published var echoFb: Int = 4 { didSet { applyAudioSettings(); save() } }
+    @Published var shimmer: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var tuning: Int = 0 { didSet { save() } }
     @Published var softness: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var zBuzz: Int = 6 { didSet { applyAudioSettings(); save() } }
     @Published var zHiss: Int = 5 { didSet { applyAudioSettings(); save() } }
@@ -188,6 +195,13 @@ final class Conductor: ObservableObject {
         sdIdle = number("sdIdle", 0, 0, 1) == 1
         sdAttack = number("sdAttack", 5, 0, 10)
         softness = number("softness", 5, 0, 10)
+        reverbSize = number("reverbSize", 1, 0, 3)
+        reverbAmt = number("reverbAmt", 4, 0, 10)
+        echoAmt = number("echoAmt", 0, 0, 10)
+        echoTime = number("echoTime", 6, 1, 10)
+        echoFb = number("echoFb", 4, 0, 10)
+        shimmer = number("shimmer", 0, 0, 10)
+        tuning = number("tuning", 0, 0, 1)
         zBuzz = number("zBuzz", 6, 0, 10)
         zHiss = number("zHiss", 5, 0, 10)
         zMetal = number("zMetal", 4, 0, 10)
@@ -256,6 +270,13 @@ final class Conductor: ObservableObject {
         d.set(sdIdle ? 1 : 0, forKey: "sdIdle")
         d.set(sdAttack, forKey: "sdAttack")
         d.set(softness, forKey: "softness")
+        d.set(reverbSize, forKey: "reverbSize")
+        d.set(reverbAmt, forKey: "reverbAmt")
+        d.set(echoAmt, forKey: "echoAmt")
+        d.set(echoTime, forKey: "echoTime")
+        d.set(echoFb, forKey: "echoFb")
+        d.set(shimmer, forKey: "shimmer")
+        d.set(tuning, forKey: "tuning")
         d.set(zBuzz, forKey: "zBuzz")
         d.set(zHiss, forKey: "zHiss")
         d.set(zMetal, forKey: "zMetal")
@@ -278,6 +299,9 @@ final class Conductor: ObservableObject {
         synth.setSound(sound.rawValue)
         synth.setBloom(bloom == 0 ? 0 : 1.2 * pow(1.38, Double(bloom - 3)))
         synth.setSoftness(Double(softness))
+        synth.setReverb(size: reverbSize, wet: Double(reverbAmt) * 8.0)
+        synth.setEcho(wet: Double(echoAmt) * 6.0, time: 0.12 * pow(1.28, Double(echoTime)), feedback: Double(echoFb) * 10.0)
+        synth.setShimmer(Double(shimmer) / 10.0)
         synth.setZephyr(buzz: Double(zBuzz) / 10.0, hiss: Double(zHiss) / 10.0, metal: Double(zMetal) / 10.0)
         synth.setChorus(Double(chorus) / 10.0)
         synth.setWave(Double(wave) / 4.0)
@@ -440,13 +464,30 @@ final class Conductor: ObservableObject {
         return voiced(offsets).map { Int((rootMidi + $0).rounded()) }
     }
 
+    /// Cents each pitch class sits from equal temperament when tuned to pure ratios above the chord root (5-limit).
+    private static let pureCents: [Double] = [0, 11.73, 3.91, 15.64, -13.69, -1.96, -9.78, 1.96, 13.69, -15.64, -3.91, -11.73]
+
+    private func tunedNotes(_ v: [Double]) -> [Double] {
+        if tuning == 0 { return v.map { rootMidi + $0 } }
+        let pitches: [Int] = v.map { Int((rootMidi + $0).rounded()) }
+        let info = Harmony.describe(pitches: pitches)
+        let root: Int = info.recognized ? info.rootPc : rootPc
+        var out: [Double] = []
+        for i in 0..<v.count {
+            let rel = ((pitches[i] - root) % 12 + 12) % 12
+            out.append(rootMidi + v[i] + Conductor.pureCents[rel] / 100.0)
+        }
+        return out
+    }
+
     private func push(offsets: [Double], jump: Bool) {
         lastRaw = offsets
         let v = voiced(offsets)
-        synth.setNotes(v.map { rootMidi + $0 }, jump: jump)
+        let tuned: [Double] = tunedNotes(v)
+        synth.setNotes(tuned, jump: jump)
         lastPitches = v.map { Int((rootMidi + $0).rounded()) }
         updateStardustMask()
-        let lowest: Double = (v.min() ?? 0) + rootMidi
+        let lowest: Double = tuned.min() ?? rootMidi
         synth.setBassNote(lowest - Double(bassOctave) * 12)
     }
 
@@ -876,7 +917,9 @@ final class Conductor: ObservableObject {
             "fmLevel": fmLevel, "fmRatio": fmRatio, "fmDepth": fmDepth, "sdDensity": sdDensity,
             "sdKind": sdKind, "sdNotes": sdNotes, "sdLow": sdLow, "sdRange": sdRange, "sdLength": sdLength,
             "sdBright": sdBright, "sdLevel": sdLevel, "sdAttack": sdAttack, "sdFollow": sdFollow ? 1 : 0,
-            "softness": softness, "zBuzz": zBuzz, "zHiss": zHiss, "zMetal": zMetal
+            "softness": softness, "zBuzz": zBuzz, "zHiss": zHiss, "zMetal": zMetal,
+            "reverbSize": reverbSize, "reverbAmt": reverbAmt, "echoAmt": echoAmt, "echoTime": echoTime,
+            "echoFb": echoFb, "shimmer": shimmer, "tuning": tuning
         ]
         return SoundPreset(name: name, ints: ints, mod: mod)
     }
@@ -919,6 +962,13 @@ final class Conductor: ObservableObject {
         if let x = pick("sdLevel", 0, 10) { sdLevel = x }
         if let x = pick("sdAttack", 0, 10) { sdAttack = x }
         if let x = pick("softness", 0, 10) { softness = x }
+        if let x = pick("reverbSize", 0, 3) { reverbSize = x }
+        if let x = pick("reverbAmt", 0, 10) { reverbAmt = x }
+        if let x = pick("echoAmt", 0, 10) { echoAmt = x }
+        if let x = pick("echoTime", 1, 10) { echoTime = x }
+        if let x = pick("echoFb", 0, 10) { echoFb = x }
+        if let x = pick("shimmer", 0, 10) { shimmer = x }
+        if let x = pick("tuning", 0, 1) { tuning = x }
         if let x = pick("zBuzz", 0, 10) { zBuzz = x }
         if let x = pick("zHiss", 0, 10) { zHiss = x }
         if let x = pick("zMetal", 0, 10) { zMetal = x }
@@ -1037,6 +1087,15 @@ final class Conductor: ObservableObject {
     func toggleSDIdle(_ d: Int) { sdIdle.toggle() }
     func changeSDAttack(_ d: Int) { sdAttack = min(10, max(0, sdAttack + d)) }
     func toggleSDFollow(_ d: Int) { sdFollow.toggle() }
+    func cycleReverbSize(_ d: Int) { reverbSize = ((reverbSize + d) % 4 + 4) % 4 }
+    func changeReverbAmt(_ d: Int) { reverbAmt = min(10, max(0, reverbAmt + d)) }
+    func changeEchoAmt(_ d: Int) { echoAmt = min(10, max(0, echoAmt + d)) }
+    func changeEchoTime(_ d: Int) { echoTime = min(10, max(1, echoTime + d)) }
+    func changeEchoFb(_ d: Int) { echoFb = min(10, max(0, echoFb + d)) }
+    func changeShimmer(_ d: Int) { shimmer = min(10, max(0, shimmer + d)) }
+    func toggleTuning(_ d: Int) { tuning = tuning == 0 ? 1 : 0 }
+    var reverbSizeName: String { return ["Room", "Hall", "Big hall", "Cathedral"][min(3, max(0, reverbSize))] }
+    var tuningName: String { return tuning == 0 ? "Equal" : "Pure, each chord tuned to its own root" }
     func changeSoftness(_ d: Int) { softness = min(10, max(0, softness + d)) }
     func changeZBuzz(_ d: Int) { zBuzz = min(10, max(0, zBuzz + d)) }
     func changeZHiss(_ d: Int) { zHiss = min(10, max(0, zHiss + d)) }
