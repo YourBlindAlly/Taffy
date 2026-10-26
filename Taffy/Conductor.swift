@@ -52,7 +52,7 @@ final class Conductor: ObservableObject {
     @Published var sdRange: Int = 2 { didSet { applyAudioSettings(); save() } }
     @Published var sdLength: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdBright: Int = 5 { didSet { applyAudioSettings(); save() } }
-    @Published var sdLevel: Int = 6 { didSet { applyAudioSettings(); save() } }
+    @Published var sdLevel: Int = 3 { didSet { applyAudioSettings(); save() } }
     @Published var sdAttack: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdFollow: Bool = false { didSet { applyAudioSettings(); save() } }
     @Published var sdIdle: Bool = false { didSet { applyAudioSettings(); save() } }
@@ -176,7 +176,11 @@ final class Conductor: ObservableObject {
         sdRange = number("sdRange", 2, 1, 4)
         sdLength = number("sdLength", 5, 1, 10)
         sdBright = number("sdBright", 5, 0, 10)
-        sdLevel = number("sdLevel", 6, 0, 10)
+        sdLevel = number("sdLevel", 3, 0, 10)
+        if d.object(forKey: "sdLevelV2") == nil {
+            sdLevel = 3
+            d.set(true, forKey: "sdLevelV2")
+        }
         sdIdle = number("sdIdle", 0, 0, 1) == 1
         sdAttack = number("sdAttack", 5, 0, 10)
         sdFollow = number("sdFollow", 0, 0, 1) == 1

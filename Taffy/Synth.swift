@@ -939,6 +939,10 @@ final class Synth {
                             pGain[slot] = gk * (0.7 + 0.6 * rand01())
                         }
                         let fq: Double = nf
+                        // high notes sound louder to the ear, so ease them down toward the loudness of the low ones
+                        if fq > 800 {
+                            pGain[slot] = pGain[slot] * powf(800 / Float(fq), 0.45)
+                        }
                         var atkSec: Float = 0.0003 * powf(1.6, sdAttack)
                         if sdFollow {
                             atkSec = 0.15 * powf(1.4, sdAttack) / Float(fq)
@@ -989,7 +993,7 @@ final class Synth {
                     }
                 }
                 let sdGate: Float = sdIdle ? 1 : min(1, env * 3)
-                let sdScale: Float = sdLevel * master * sdGate
+                let sdScale: Float = sdLevel * master * sdGate * 0.7
 
                 outL[i] = left + bassS + spL * sdScale
                 outR[i] = right + bassS + spR * sdScale

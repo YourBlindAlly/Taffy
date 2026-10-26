@@ -39,7 +39,7 @@ enum SoundRandomizer {
         ints["sdRange"] = Int.random(in: 1...3)
         ints["sdLength"] = Int.random(in: 3...8)
         ints["sdBright"] = Int.random(in: 3...8)
-        ints["sdLevel"] = Int.random(in: 4...7)
+        ints["sdLevel"] = Int.random(in: 2...4)
 
         var mod = Conductor.factoryMod
         let extra = 1 + w / 2
@@ -64,7 +64,7 @@ enum FactoryPresets {
         "spread": 5, "brightness": 5, "sweepSpeed": 4, "octVoices": 1, "octLevel": 8,
         "bassSound": 0, "bassLevel": 4, "bassDecay": 5, "pump": 0,
         "fmLevel": 0, "fmRatio": 0, "fmDepth": 3,
-        "sdDensity": 0, "sdKind": 0, "sdNotes": 0, "sdLow": 16, "sdRange": 2, "sdLength": 5, "sdBright": 5, "sdLevel": 6, "sdAttack": 5, "sdFollow": 0
+        "sdDensity": 0, "sdKind": 0, "sdNotes": 0, "sdLow": 16, "sdRange": 2, "sdLength": 5, "sdBright": 5, "sdLevel": 3, "sdAttack": 5, "sdFollow": 0
     ]
 
     private static func make(_ name: String, _ over: [String: Int], _ cells: [[Int]] = []) -> SoundPreset {
@@ -79,17 +79,17 @@ enum FactoryPresets {
         make("Glass bells", ["sound": 3, "fmLevel": 5, "fmRatio": 5, "fmDepth": 4, "bloom": 4, "chorus": 5]),
         make("Soft keys", ["sound": 1, "wave": 4, "fmLevel": 6, "fmRatio": 0, "fmDepth": 2, "bloom": 1, "release": 5, "chorus": 3]),
         make("Night sky", ["sound": 10, "bloom": 6, "release": 8, "chorus": 3, "sdDensity": 3, "sdKind": 0, "sdNotes": 1,
-                           "sdLow": 17, "sdLength": 6, "sdLevel": 5], [[8, 1, 6]]),
+                           "sdLow": 17, "sdLength": 6, "sdLevel": 3], [[8, 1, 6]]),
         make("Rain window", ["sound": 1, "bloom": 5, "chorus": 5, "sdDensity": 5, "sdKind": 2, "sdNotes": 2,
-                             "sdLow": 16, "sdLength": 4, "sdLevel": 5]),
+                             "sdLow": 16, "sdLength": 4, "sdLevel": 3]),
         make("Choir of bells", ["sound": 2, "fmLevel": 4, "fmRatio": 6, "fmDepth": 3, "bloom": 5, "chorus": 6, "release": 8]),
         make("Wind chimes", ["sound": 6, "bloom": 3, "chorus": 3, "sdDensity": 3, "sdKind": 5, "sdNotes": 2,
-                             "sdLow": 6, "sdRange": 2, "sdLength": 6, "sdLevel": 6]),
+                             "sdLow": 6, "sdRange": 2, "sdLength": 6, "sdLevel": 3]),
         make("Wooden chimes", ["sound": 4, "bloom": 4, "sdDensity": 3, "sdKind": 6, "sdNotes": 2,
-                               "sdLow": 11, "sdLength": 5, "sdLevel": 6]),
+                               "sdLow": 11, "sdLength": 5, "sdLevel": 3]),
         make("Singing bowls", ["sound": 10, "bloom": 7, "release": 8, "chorus": 2, "sdDensity": 2, "sdKind": 8, "sdNotes": 0,
-                               "sdLow": 5, "sdRange": 1, "sdLength": 8, "sdLevel": 6]),
+                               "sdLow": 5, "sdRange": 1, "sdLength": 8, "sdLevel": 3]),
         make("Bottle bells", ["sound": 3, "bloom": 3, "chorus": 4, "sdDensity": 3, "sdKind": 9, "sdNotes": 2,
-                              "sdLow": 11, "sdLength": 5, "sdLevel": 6])
+                              "sdLow": 11, "sdLength": 5, "sdLevel": 3])
     ]
 }

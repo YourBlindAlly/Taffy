@@ -74,3 +74,6 @@ Every grain used a fixed 3 ms fade-in, which is a fraction of one cycle at low p
 
 ## Stardust register (2026-10-25)
 `sdLow` (0-20, MIDI 36 + 3 * value, shown as a note name) is the lowest grain note and `sdRange` (1-4 octaves) its width; the old `sdHeight` and the per-kind octave shifts are gone, so a kind's pitch is exactly what the setting says. Existing saved sounds keep their other settings; their stardust register falls back to the default (lowest note C 6, two octaves).
+
+## Stardust loudness (2026-10-25)
+Overall Stardust gain x0.7, default level 3 (was 6; stored level reset once via `sdLevelV2`), random picks 2-4, factory sounds 3, and grains above 800 Hz are scaled by (800/f)^0.45 to offset the ear's sensitivity to high frequencies.
