@@ -59,7 +59,7 @@ final class Conductor: ObservableObject {
     @Published var echoFb: Int = 4 { didSet { applyAudioSettings(); save() } }
     @Published var shimmer: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var tuning: Int = 0 { didSet { save() } }
-    @Published var softness: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var softness: Int = 8 { didSet { applyAudioSettings(); save() } }
     @Published var zBuzz: Int = 6 { didSet { applyAudioSettings(); save() } }
     @Published var zHiss: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var zMetal: Int = 4 { didSet { applyAudioSettings(); save() } }
@@ -194,7 +194,11 @@ final class Conductor: ObservableObject {
         }
         sdIdle = number("sdIdle", 0, 0, 1) == 1
         sdAttack = number("sdAttack", 5, 0, 10)
-        softness = number("softness", 5, 0, 10)
+        softness = number("softness", 8, 0, 10)
+        if d.object(forKey: "softnessV2") == nil {
+            softness = 8
+            d.set(true, forKey: "softnessV2")
+        }
         reverbSize = number("reverbSize", 1, 0, 3)
         reverbAmt = number("reverbAmt", 4, 0, 10)
         echoAmt = number("echoAmt", 0, 0, 10)

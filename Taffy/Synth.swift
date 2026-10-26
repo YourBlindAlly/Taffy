@@ -55,6 +55,7 @@ final class Synth {
     private let lp1 = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let lp2 = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let tm = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+    private let tm2 = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let zh = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let nbS = UnsafeMutablePointer<Float>.allocate(capacity: 4)
     private let ph1 = UnsafeMutablePointer<Double>.allocate(capacity: 8)
@@ -123,6 +124,7 @@ final class Synth {
         lp1.initialize(repeating: 0, count: 8)
         lp2.initialize(repeating: 0, count: 8)
         tm.initialize(repeating: 0, count: 8)
+        tm2.initialize(repeating: 0, count: 8)
         zh.initialize(repeating: 0, count: 8)
         nbS.initialize(repeating: 0, count: 4)
         params[84] = 5
@@ -380,7 +382,7 @@ final class Synth {
     private func makeSource(sampleRate sr: Double) -> AVAudioSourceNode {
         let params = self.params, target = self.target, cur = self.cur
         let lp1 = self.lp1, lp2 = self.lp2, fs = self.fs
-        let tm = self.tm, zh = self.zh, nbS = self.nbS
+        let tm = self.tm, tm2 = self.tm2, zh = self.zh, nbS = self.nbS
         let ph1 = self.ph1, ph2 = self.ph2, ph3 = self.ph3, phx = self.phx
         let panL = self.panL, panR = self.panR
         let envState = self.envState, lfo = self.lfo, noise = self.noise
@@ -526,7 +528,7 @@ final class Synth {
             } else if sound == 10 {
                 baseCut = 2000; rangeCut = 6000; detBase = 1.5; detRange = 10; trim = 0.27
             } else if sound == 11 {
-                baseCut = 2500; rangeCut = 6000; detBase = 3; detRange = 5; trim = 0.42
+                baseCut = 2500; rangeCut = 6000; detBase = 3; detRange = 5; trim = 0.25
             }
 
             let slew: Float = 1 - expf(-1 / (glide * srF))
@@ -680,6 +682,11 @@ final class Synth {
                 nl2 += aN2 * (nh - nl2)
                 let nb: Float = nl2
                 burstEnv *= burstCoef
+                let zph: Float = Float(lfo[6])
+                let zs1: Float = 1 - 0.7 * zMetal * (0.5 + 0.5 * sinf(twoPi * zph))
+                let zs2: Float = 1 - 0.7 * zMetal * (0.5 + 0.5 * sinf(twoPi * (zph + 0.2)))
+                let zs3: Float = 1 - 0.7 * zMetal * (0.5 + 0.5 * sinf(twoPi * (zph + 0.4)))
+                let zs4: Float = 1 - 0.7 * zMetal * (0.5 + 0.5 * sinf(twoPi * (zph + 0.6)))
 
                 // choir vowel: ooh at the start, opening towards ahh as it blooms
                 let open: Float = min(1, max(0, openRaw))
@@ -833,23 +840,21 @@ final class Synth {
                             let warmth: Float = 0.08 + 0.2 * bloom
                             x = 0.4 * (t1 + t2 + t3) + warmth * t4
                         } else if sound == 11 {
-                            // Zephyr: a thin high-passed buzz, hiss chopped at the note's pitch, and a few metallic partials
-                            ph3[v] += freq * 2.756 / sr
-                            if ph3[v] >= 1 { ph3[v] -= 1 }
-                            let k4: Int = v * 4 + 2
-                            phx[k4] += freq * 5.404 / sr
-                            if phx[k4] >= 1 { phx[k4] -= 1 }
-                            var zp: Double = ph1[v] + 0.12
-                            if zp >= 1 { zp -= 1 }
-                            let pulseZ: Float = 0.6 * Float(polyBlepSaw(ph1[v], inc1) - polyBlepSaw(zp, inc1))
-                            let aHP: Float = 1 - expf(-twoPi * min(4 * Float(freq), 0.4 * srF) / srF)
-                            zh[v] += aHP * (pulseZ - zh[v])
-                            let buzzZ: Float = pulseZ - zh[v]
+                            // Zephyr: a clear pitched body, thin upper harmonics that shimmer in and out, and a pitched hiss
+                            let zp: Float = Float(ph1[v])
+                            let z1: Float = sinf(twoPi * zp)
+                            let z2: Float = sinf(2 * twoPi * zp)
+                            let z3: Float = sinf(3 * twoPi * zp)
+                            let z4: Float = sinf(4 * twoPi * zp)
+                            let z5: Float = sinf(5 * twoPi * zp)
+                            let z6: Float = sinf(6 * twoPi * zp)
+                            let z8: Float = sinf(8 * twoPi * zp)
+                            let bodyZ: Float = 0.5 * z1 + 0.3 * z2 + 0.22 * z3
+                            let edgeA: Float = 0.28 * z4 * zs1 + 0.24 * z5 * zs2
+                            let edgeB: Float = 0.2 * z6 * zs3 + 0.14 * z8 * zs4
                             let chop: Float = 1 - zVoiced + zVoiced * (0.5 + 0.5 * sinf(twoPi * Float(ph2[v])))
-                            let hissZ: Float = nb * chop * 2.5
-                            let met1: Float = sinf(twoPi * Float(ph3[v]))
-                            let met2: Float = sinf(twoPi * Float(phx[k4]))
-                            x = zBuzz * buzzZ + zHiss * hissZ + zMetal * (0.5 * met1 + 0.3 * met2)
+                            let hissZ: Float = nb * chop * 1.2
+                            x = bodyZ + zBuzz * (edgeA + edgeB) + zHiss * 0.5 * hissZ
                         } else {
                             let s1: Float = osc(ph1[v], inc1, pulseW, w0, w1, w2, w3)
                             let s2: Float = osc(ph2[v], inc2, pulseW, w0, w1, w2, w3)
@@ -859,7 +864,8 @@ final class Synth {
                             // tame the saw: roll its upper harmonics off at a fixed multiple of the note's own pitch
                             let aT: Float = 1 - expf(-twoPi * min(softK * Float(freq), 0.45 * srF) / srF)
                             tm[v] += aT * (x - tm[v])
-                            x = tm[v]
+                            tm2[v] += aT * (tm[v] - tm2[v])
+                            x = tm2[v]
                         }
                         lp1[v] += aV * (x - lp1[v])
                         lp2[v] += aV * (lp1[v] - lp2[v])
@@ -1114,7 +1120,7 @@ final class Synth {
                 let sdGate: Float = sdIdle ? 1 : min(1, env * 3)
                 let sdScale: Float = sdLevel * master * sdGate * 0.7
 
-                let burstS: Float = sound == 11 ? nb * burstEnv * 0.25 * master * zHiss : 0
+                let burstS: Float = 0
                 outL[i] = left + bassS + spL * sdScale + burstS
                 outR[i] = right + bassS + spR * sdScale + burstS
                 w = (w + 1) & mask

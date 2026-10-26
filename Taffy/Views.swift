@@ -229,11 +229,11 @@ struct SettingsRowsMore: View {
         Section(header: Text("Tone")) {
             AdjustableRow(title: "Saw softness", value: "\(conductor.softness)",
                           onIncrement: { conductor.changeSoftness(1) }, onDecrement: { conductor.changeSoftness(-1) })
-            AdjustableRow(title: "Zephyr buzz", value: "\(conductor.zBuzz)",
+            AdjustableRow(title: "Zephyr edge", value: "\(conductor.zBuzz)",
                           onIncrement: { conductor.changeZBuzz(1) }, onDecrement: { conductor.changeZBuzz(-1) })
-            AdjustableRow(title: "Zephyr hiss", value: "\(conductor.zHiss)",
+            AdjustableRow(title: "Zephyr air", value: "\(conductor.zHiss)",
                           onIncrement: { conductor.changeZHiss(1) }, onDecrement: { conductor.changeZHiss(-1) })
-            AdjustableRow(title: "Zephyr metal", value: "\(conductor.zMetal)",
+            AdjustableRow(title: "Zephyr shimmer", value: "\(conductor.zMetal)",
                           onIncrement: { conductor.changeZMetal(1) }, onDecrement: { conductor.changeZMetal(-1) })
             AdjustableRow(title: "Tuning", value: conductor.tuningName,
                           onIncrement: { conductor.toggleTuning(1) }, onDecrement: { conductor.toggleTuning(-1) })

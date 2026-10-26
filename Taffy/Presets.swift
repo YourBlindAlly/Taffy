@@ -73,7 +73,7 @@ enum FactoryPresets {
         "bassSound": 0, "bassLevel": 4, "bassDecay": 5, "pump": 0,
         "fmLevel": 0, "fmRatio": 0, "fmDepth": 3,
         "sdDensity": 0, "sdKind": 0, "sdNotes": 0, "sdLow": 16, "sdRange": 2, "sdLength": 5, "sdBright": 5, "sdLevel": 3, "sdAttack": 5, "sdFollow": 0,
-        "softness": 5, "zBuzz": 6, "zHiss": 5, "zMetal": 4,
+        "softness": 8, "zBuzz": 6, "zHiss": 5, "zMetal": 4,
         "reverbSize": 1, "reverbAmt": 4, "echoAmt": 0, "echoTime": 6, "echoFb": 4, "shimmer": 0, "tuning": 0
     ]
 
