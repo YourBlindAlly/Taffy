@@ -86,3 +86,6 @@ Audio graph now: source -> (echo -> preMixer) and (timePitch +1200 cents -> shim
 
 ## Zephyr v2 and softer saws (2026-10-26)
 Rusty rejected v1: inharmonic partials per voice made chords dissonant, the fundamental was high-passed away, the onset noise burst was unwanted, and the saws still had too much top. v2: harmonic partials 1-3 body + 4/5/6/8 edge whose levels shimmer on the slow sweep LFO (zs1..zs4, depth = shimmer), pitched hiss from the shared 4-9 kHz noise band chopped at each note's own phase, no burst. Saw softness is now two poles (12 dB/oct) at 24 * 0.78^n times the note frequency, default 8 (stored value reset once via softnessV2).
+
+## Exact Stardust register (2026-11-01)
+Rusty measured his aluminum tube wind chimes: highest note a C at about 528 Hz, one octave range down to the C below, and could reach the A or G. Stardust lowest note is now 1 semitone steps (sdLow 0-60, MIDI 36 + n, stored as key sdLowS) and range is in semitones (sdRange 7-48, key sdSpanS; the top note is exclusive of span, so span 18 from G3 reaches C5). The Wind chimes and Wind and chimes factory sounds use G3 to C5 on pentatonic notes. Old 3-semitone and octave settings were replaced (their stored keys are ignored).
