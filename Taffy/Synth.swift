@@ -688,6 +688,9 @@ final class Synth {
             let tubeC1b: Float = 2 * tubeR * cosf(tubeTh2)
             let tubeC1c: Float = 2 * tubeR * cosf(tubeTh3)
             let tubeC2: Float = tubeR * tubeR
+            let tubeIn1: Float = sinf(tubeTh1)
+            let tubeIn2: Float = sinf(tubeTh2)
+            let tubeIn3: Float = sinf(tubeTh3)
             let tubeAmt: Float = txBody * 1.2
             let txOn: Bool = txRate > 0.01 || txHiss > 0.001
             let txKey: Double = Double(txMode) + Double(txPeriod) * 16 + Double(txVary) * 1024
