@@ -1294,7 +1294,7 @@ final class Synth {
                     var kick: Float = 0
                     if rand01() < txRate * flow * Float(txDt) {
                         let r: Float = rand01()
-                        let a: Float = (0.15 + 0.85 * r * r * r) * (0.4 + 0.6 * sqrtf(max(0, shape)))
+                        let a: Float = (0.15 + 0.85 * r * r * r) * (0.08 + 0.92 * min(1, shape))
                         let f: Float = min(0.45 * srF, txSize * exp2f((rand01() - 0.5) * 1.8))
                         let th: Float = twoPi * f / srF
                         var tau: Float = 0.003 + 0.004 * rand01()
@@ -1312,6 +1312,9 @@ final class Synth {
                         txSlot[b + 6] = a
                         txSlot[b + 7] = sinf(th)
                         kick = a * txBody
+                        // each pebble also scrapes a little at the spot where it lands
+                        txF[11] = max(txF[11], a * 0.6 * txSlot[b + 4])
+                        txF[12] = max(txF[12], a * 0.6 * txSlot[b + 5])
                     }
                     let nz: Float = rand01() * 2 - 1
                     var pl: Float = 0
@@ -1331,18 +1334,17 @@ final class Synth {
                     }
                     // the slide is made of tiny specks that fall as often as the pebbles do, so it follows the flow grain by grain
                     let dustP: Float = 4000 * flow * Float(txDt)
-                    if rand01() < dustP {
+                    if rand01() < dustP * 2 {
                         let q: Float = rand01()
-                        txF[11] = max(txF[11], q * q)
-                    }
-                    if rand01() < dustP {
-                        let q: Float = rand01()
-                        txF[12] = max(txF[12], q * q)
+                        let dp: Float = ((rand01() * 2 - 1) * spreadNow + 1) * Float.pi / 4
+                        txF[11] = max(txF[11], q * q * cosf(dp) * 1.4142)
+                        txF[12] = max(txF[12], q * q * sinf(dp) * 1.4142)
                     }
                     txF[11] *= dustDecay
                     txF[12] *= dustDecay
-                    let nL: Float = rand01() * 2 - 1
-                    let nR: Float = rand01() * 2 - 1
+                    let nS: Float = rand01() * 2 - 1
+                    let nL: Float = nS * 0.7 + (rand01() * 2 - 1) * 0.3
+                    let nR: Float = nS * 0.7 + (rand01() * 2 - 1) * 0.3
                     txF[3] += hissK1 * (nL - txF[3])
                     txF[4] += hissK2 * (txF[3] - txF[4])
                     txF[5] += hissK1 * (nR - txF[5])
