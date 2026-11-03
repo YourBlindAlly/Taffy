@@ -509,7 +509,7 @@ final class Synth {
             let fadeOutStep: Float = 1 / (0.004 * srF)
             let fadeInStep: Float = 1 / (0.008 * srF)
             let spreadNow: Float = isMono ? 0 : min(1, params[23] * 1.6)
-            let slideCoef: Float = expf(-1 / (0.03 * srF))
+            let slideCoef: Float = expf(-1 / (0.008 * srF))
             let sdAtkInc: Float = 1 / (0.003 * srF)
             var sdCount: Double = bassD[3]
             if params[5] > 0.5 {
@@ -1054,7 +1054,7 @@ final class Synth {
                         if sdKind == 1 {
                             ratio = 2; gidx = 1.4; dec = 0.3; gainK = 0.45
                         } else if sdKind == 2 {
-                            ratio = 1; gidx = 0.6; dec = 0.35; gainK = 0.55; slide = 1
+                            ratio = 1; gidx = 0.1; dec = 0.1; gainK = 0.5; slide = 1
                         } else if sdKind == 3 {
                             ratio = 1; gidx = 0.25; dec = 1.6; gainK = 0.5
                         } else if sdKind == 4 {
@@ -1143,7 +1143,7 @@ final class Synth {
                             }
                             g = acc * pAtk[k] * pGain[k]
                         } else {
-                            let bend: Double = Double(1 - 0.3 * pSlide[k])
+                            let bend: Double = Double(1 - 0.1 * pSlide[k])
                             pCar[k] += pInc[k] * bend
                             if pCar[k] >= 1 { pCar[k] -= 1 }
                             pMod[k] += pIncM[k] * bend

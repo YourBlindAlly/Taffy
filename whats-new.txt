@@ -1,1 +1,1 @@
-Eight-ring journeys now work in Locked mode too (before, only Wander and Free had them), so over a drone you can walk one note at a time through the diatonic chords above your bass note. The firm landmark tap fires whenever the three upper notes form one of the key's chords. At the bottom of Settings there is now a Build line so you can always check which version you have.
+Raindrops no longer sound like little animals yipping. They are now short, soft, high plinks with a tiny upward blip, like real drops, and the Rain window sound sits higher.

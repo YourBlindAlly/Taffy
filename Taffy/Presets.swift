@@ -91,7 +91,7 @@ enum FactoryPresets {
         make("Night sky", ["sound": 10, "bloom": 6, "release": 8, "chorus": 3, "sdDensity": 3, "sdKind": 0, "sdNotes": 1,
                            "sdLowS": 51, "sdLength": 6, "sdLevel": 3], [[8, 1, 6]]),
         make("Rain window", ["sound": 1, "bloom": 5, "chorus": 5, "sdDensity": 5, "sdKind": 2, "sdNotes": 2,
-                             "sdLowS": 48, "sdLength": 4, "sdLevel": 3]),
+                             "sdLowS": 62, "sdLength": 4, "sdLevel": 3]),
         make("Choir of bells", ["sound": 2, "fmLevel": 4, "fmRatio": 6, "fmDepth": 3, "bloom": 5, "chorus": 6, "release": 8]),
         make("Wind chimes", ["sound": 6, "bloom": 3, "chorus": 3, "sdDensity": 3, "sdKind": 5, "sdNotes": 2,
                              "sdLowS": 19, "sdSpanS": 18, "sdLength": 6, "sdLevel": 3, "sdStrike": 2]),
