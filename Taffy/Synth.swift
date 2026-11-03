@@ -96,7 +96,7 @@ final class Synth {
     private let pPD = UnsafeMutablePointer<Float>.allocate(capacity: 80)
     private let modalTable = UnsafeMutablePointer<Float>.allocate(capacity: 75)
     // texture layer (rain stick and friends): 0 accent, 1 cycle kind, 2 lump, 3...6 hiss filters, 7/8 body resonator, 9 next slot, 10 lump target
-    private let txF = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    private let txF = UnsafeMutablePointer<Float>.allocate(capacity: 32)
     // 0 time in cycle, 1 cycle length, 2 decay time, 4 samples to next lump change, 5 settings key
     private let txD = UnsafeMutablePointer<Double>.allocate(capacity: 8)
     // eight pebble resonators, eight floats each: c1, c2, y1, y2, panL, panR, excitation, sin(theta)
@@ -181,7 +181,7 @@ final class Synth {
         pPA.initialize(repeating: 0, count: 80)
         pPD.initialize(repeating: 0.999, count: 80)
         modalTable.initialize(repeating: 0, count: 75)
-        txF.initialize(repeating: 0, count: 16)
+        txF.initialize(repeating: 0, count: 32)
         txF[2] = 1
         txF[10] = 1
         txD.initialize(repeating: 0, count: 8)
@@ -679,6 +679,16 @@ final class Synth {
             let bodyC2: Float = bodyR * bodyR
             let bodyIn: Float = sinf(bodyTh)
             let excDecay: Float = expf(-1 / (0.0007 * srF))
+            // a hollow tube around the pebbles: three soft resonances that the slide and plinks excite
+            let tubeR: Float = expf(-1 / (0.045 * srF))
+            let tubeTh1: Float = twoPi * bodyHz * 1.6 / srF
+            let tubeTh2: Float = twoPi * bodyHz * 1.6 * 2.1 / srF
+            let tubeTh3: Float = twoPi * bodyHz * 1.6 * 3.3 / srF
+            let tubeC1a: Float = 2 * tubeR * cosf(tubeTh1)
+            let tubeC1b: Float = 2 * tubeR * cosf(tubeTh2)
+            let tubeC1c: Float = 2 * tubeR * cosf(tubeTh3)
+            let tubeC2: Float = tubeR * tubeR
+            let tubeAmt: Float = txBody * 1.2
             let txOn: Bool = txRate > 0.01 || txHiss > 0.001
             let txKey: Double = Double(txMode) + Double(txPeriod) * 16 + Double(txVary) * 1024
             if txKey != txD[5] {
@@ -1328,8 +1338,8 @@ final class Synth {
                             txSlot[b + 3] = y1
                             txSlot[b + 2] = y
                             txSlot[b + 6] = ex * excDecay
-                            pl += y * txSlot[b + 4]
-                            pr += y * txSlot[b + 5]
+                            pl += 0.6 * y * txSlot[b + 4]
+                            pr += 0.6 * y * txSlot[b + 5]
                         }
                     }
                     // the slide is made of tiny specks that fall as often as the pebbles do, so it follows the flow grain by grain
@@ -1357,8 +1367,16 @@ final class Synth {
                     let by: Float = bodyC1 * txF[7] - bodyC2 * txF[8] + (kick + drive) * bodyIn
                     txF[8] = txF[7]
                     txF[7] = by
-                    texL = pl + by + hl
-                    texR = pr + by + hr
+                    let tin: Float = (hl + hr) * 0.25 + (pl + pr) * 0.075
+                    let ta: Float = tubeC1a * txF[16] - tubeC2 * txF[17] + tin * tubeIn1
+                    let tb: Float = tubeC1b * txF[18] - tubeC2 * txF[19] + tin * tubeIn2
+                    let tc3: Float = tubeC1c * txF[20] - tubeC2 * txF[21] + tin * tubeIn3
+                    txF[17] = txF[16]; txF[16] = ta
+                    txF[19] = txF[18]; txF[18] = tb
+                    txF[21] = txF[20]; txF[20] = tc3
+                    let tube: Float = (ta + 0.6 * tb + 0.4 * tc3) * tubeAmt
+                    texL = pl + by + hl + tube
+                    texR = pr + by + hr + tube
                 }
                 // loud pebbles can pile up, so ease the peaks down without touching the quiet detail
                 texL = texL / (1 + abs(texL))

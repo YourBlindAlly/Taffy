@@ -7,6 +7,8 @@ import math
 import random
 
 SR = 44100.0
+PL = 0.6
+TUBE_G = 1.2
 
 
 def run(mode, density, seconds=24.0, vary=0.4, speed=5, hiss=4, body=4, size=5, level=3, seed=1):
@@ -37,6 +39,12 @@ def run(mode, density, seconds=24.0, vary=0.4, speed=5, hiss=4, body=4, size=5, 
     h = [0.0] * 4
     out = []
     hl_prev = 0.0
+    TG = TUBE_G
+    tm = []
+    for ratio, w in ((1.0,1.0),(2.1,0.6),(3.3,0.4)):
+        f = bodyHz*1.6*ratio; rr = math.exp(-1/(0.045*SR)); th = 2*math.pi*f/SR
+        tm.append([2*rr*math.cos(th), rr*rr, math.sin(th), w, 0.0, 0.0])
+    comp.append(0.0)
 
     def new_cycle():
         nonlocal cyc, tau_c, acc, cm
@@ -100,7 +108,7 @@ def run(mode, density, seconds=24.0, vary=0.4, speed=5, hiss=4, body=4, size=5, 
                 y = s[0] * s[2] - s[1] * s[3] + nz * s[6] * s[7]
                 s[3], s[2] = s[2], y
                 s[6] *= excDecay
-                pl += y * 1.0
+                pl += y * PL
         by = bC1 * by1 - bC2 * by2 + (kick + hl_prev * body / 10 * 0.08 * 0.4) * bIn
         by2, by1 = by1, by
         dp = 4000 * flow * dt
@@ -112,7 +120,14 @@ def run(mode, density, seconds=24.0, vary=0.4, speed=5, hiss=4, body=4, size=5, 
         h[1] += k2 * (h[0] - h[1])
         hl = (h[0] - h[1]) * dL * hissA * flow
         by_next = 0
-        out.append(pl + by + hl)
+        tin = hl*0.5 + pl*0.15
+        tube = 0.0
+        for m in tm:
+            y = m[0]*m[4] - m[1]*m[5] + tin*m[2]
+            m[5] = m[4]; m[4] = y; tube += y*m[3]
+        tube *= bodyA*TG
+        comp[3] += tube*tube
+        out.append(pl + by + hl + tube)
         comp[0] += pl * pl
         comp[1] += by * by
         comp[2] += hl * hl
@@ -121,7 +136,7 @@ def run(mode, density, seconds=24.0, vary=0.4, speed=5, hiss=4, body=4, size=5, 
     rms = math.sqrt(sum(x * x for x in out) / len(out))
     pk = max(abs(x) for x in out)
     n = len(out)
-    print('   parts rms: plinks %.3f  wood %.3f  slide %.3f' % tuple(math.sqrt(c / n) for c in comp))
+    print('   parts rms: plinks %.3f  wood %.3f  slide %.3f  tube %.3f' % tuple(math.sqrt(c / n) for c in comp))
     return rms, pk, rms * scale, pk * scale
 
 
