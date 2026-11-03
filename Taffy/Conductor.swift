@@ -69,6 +69,16 @@ final class Conductor: ObservableObject {
     @Published var sdAttack: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdFollow: Bool = false { didSet { applyAudioSettings(); save() } }
     @Published var sdIdle: Bool = false { didSet { applyAudioSettings(); save() } }
+    @Published var txDensity: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var txMotion: Int = 1 { didSet { applyAudioSettings(); save() } }
+    @Published var txSpeed: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var txVary: Int = 4 { didSet { applyAudioSettings(); save() } }
+    @Published var txSize: Int = 5 { didSet { applyAudioSettings(); save() } }
+    @Published var txHiss: Int = 4 { didSet { applyAudioSettings(); save() } }
+    @Published var txBody: Int = 4 { didSet { applyAudioSettings(); save() } }
+    @Published var txSurface: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var txLevel: Int = 3 { didSet { applyAudioSettings(); save() } }
+    @Published var txIdle: Bool = false { didSet { applyAudioSettings(); save() } }
     @Published var stepKind: Int = 0 { didSet { save() } }
     @Published var pathStyle: PathStyle = .harmonic { didSet { resetHome(); save() } }
     @Published var presets: [SoundPreset] = []
@@ -198,6 +208,16 @@ final class Conductor: ObservableObject {
         }
         sdIdle = number("sdIdle", 0, 0, 1) == 1
         sdAttack = number("sdAttack", 5, 0, 10)
+        txDensity = number("txDensity", 0, 0, 10)
+        txMotion = number("txMotion", 1, 0, 4)
+        txSpeed = number("txSpeed", 5, 1, 10)
+        txVary = number("txVary", 4, 0, 10)
+        txSize = number("txSize", 5, 0, 10)
+        txHiss = number("txHiss", 4, 0, 10)
+        txBody = number("txBody", 4, 0, 10)
+        txSurface = number("txSurface", 0, 0, 2)
+        txLevel = number("txLevel", 3, 0, 10)
+        txIdle = number("txIdle", 0, 0, 1) == 1
         sdStrike = number("sdStrike", 5, 0, 10)
         softness = number("softness", 8, 0, 10)
         if d.object(forKey: "softnessV2") == nil {
@@ -279,6 +299,16 @@ final class Conductor: ObservableObject {
         d.set(sdLevel, forKey: "sdLevel")
         d.set(sdIdle ? 1 : 0, forKey: "sdIdle")
         d.set(sdAttack, forKey: "sdAttack")
+        d.set(txDensity, forKey: "txDensity")
+        d.set(txMotion, forKey: "txMotion")
+        d.set(txSpeed, forKey: "txSpeed")
+        d.set(txVary, forKey: "txVary")
+        d.set(txSize, forKey: "txSize")
+        d.set(txHiss, forKey: "txHiss")
+        d.set(txBody, forKey: "txBody")
+        d.set(txSurface, forKey: "txSurface")
+        d.set(txLevel, forKey: "txLevel")
+        d.set(txIdle ? 1 : 0, forKey: "txIdle")
         d.set(sdStrike, forKey: "sdStrike")
         d.set(softness, forKey: "softness")
         d.set(reverbSize, forKey: "reverbSize")
@@ -334,6 +364,11 @@ final class Conductor: ObservableObject {
                           length: 0.4 * pow(1.26, Double(sdLength)), bright: 0.3 + 0.14 * Double(sdBright),
                           level: Double(sdLevel) / 10.0, idle: sdIdle)
         synth.setStardustAttack(Double(sdAttack), follow: sdFollow)
+        let txRate: Double = txDensity == 0 ? 0 : 6 * pow(1.5, Double(txDensity))
+        synth.setTexture(rate: txRate, mode: txMotion, period: 24 * pow(0.78, Double(txSpeed - 1)),
+                         vary: Double(txVary) / 10.0, size: 1200 * pow(5.5, Double(10 - txSize) / 10.0),
+                         hiss: Double(txHiss) / 10.0 * 1.2, body: Double(txBody) / 10.0 * 0.12,
+                         surface: txSurface, level: Double(txLevel) / 10.0, idle: txIdle)
         synth.setStardustStrike(Double(sdStrike))
         synth.setStardustSpan(sdRange)
         updateStardustMask()
@@ -1007,6 +1042,8 @@ final class Conductor: ObservableObject {
             "fmLevel": fmLevel, "fmRatio": fmRatio, "fmDepth": fmDepth, "sdDensity": sdDensity,
             "sdKind": sdKind, "sdNotes": sdNotes, "sdLowS": sdLow, "sdSpanS": sdRange, "sdLength": sdLength,
             "sdBright": sdBright, "sdLevel": sdLevel, "sdAttack": sdAttack, "sdStrike": sdStrike, "sdFollow": sdFollow ? 1 : 0,
+            "txDensity": txDensity, "txMotion": txMotion, "txSpeed": txSpeed, "txVary": txVary, "txSize": txSize,
+            "txHiss": txHiss, "txBody": txBody, "txSurface": txSurface, "txLevel": txLevel,
             "softness": softness, "zBuzz": zBuzz, "zHiss": zHiss, "zMetal": zMetal,
             "reverbSize": reverbSize, "reverbAmt": reverbAmt, "echoAmt": echoAmt, "echoTime": echoTime,
             "echoFb": echoFb, "shimmer": shimmer, "tuning": tuning
@@ -1052,6 +1089,15 @@ final class Conductor: ObservableObject {
         if let x = pick("sdLevel", 0, 10) { sdLevel = x }
         if let x = pick("sdAttack", 0, 10) { sdAttack = x }
         if let x = pick("sdStrike", 0, 10) { sdStrike = x }
+        if let x = pick("txDensity", 0, 10) { txDensity = x }
+        if let x = pick("txMotion", 0, 4) { txMotion = x }
+        if let x = pick("txSpeed", 1, 10) { txSpeed = x }
+        if let x = pick("txVary", 0, 10) { txVary = x }
+        if let x = pick("txSize", 0, 10) { txSize = x }
+        if let x = pick("txHiss", 0, 10) { txHiss = x }
+        if let x = pick("txBody", 0, 10) { txBody = x }
+        if let x = pick("txSurface", 0, 2) { txSurface = x }
+        if let x = pick("txLevel", 0, 10) { txLevel = x }
         if let x = pick("softness", 0, 10) { softness = x }
         if let x = pick("reverbSize", 0, 3) { reverbSize = x }
         if let x = pick("reverbAmt", 0, 10) { reverbAmt = x }
@@ -1179,6 +1225,23 @@ final class Conductor: ObservableObject {
     func changeSDBright(_ d: Int) { sdBright = min(10, max(0, sdBright + d)) }
     func changeSDLevel(_ d: Int) { sdLevel = min(10, max(0, sdLevel + d)) }
     func toggleSDIdle(_ d: Int) { sdIdle.toggle() }
+
+    // MARK: Texture layer (rain stick and friends)
+
+    static let txMotionNames = ["Steady", "Cascade, tips itself", "Swing, like a hand", "Shaken", "Random"]
+    static let txSurfaceNames = ["Wood", "Drum skin", "Gourd"]
+    var txMotionName: String { return Conductor.txMotionNames[min(4, max(0, txMotion))] }
+    var txSurfaceName: String { return Conductor.txSurfaceNames[min(2, max(0, txSurface))] }
+    func changeTxDensity(_ d: Int) { txDensity = min(10, max(0, txDensity + d)) }
+    func changeTxMotion(_ d: Int) { txMotion = ((txMotion + d) % 5 + 5) % 5 }
+    func changeTxSpeed(_ d: Int) { txSpeed = min(10, max(1, txSpeed + d)) }
+    func changeTxVary(_ d: Int) { txVary = min(10, max(0, txVary + d)) }
+    func changeTxSize(_ d: Int) { txSize = min(10, max(0, txSize + d)) }
+    func changeTxHiss(_ d: Int) { txHiss = min(10, max(0, txHiss + d)) }
+    func changeTxBody(_ d: Int) { txBody = min(10, max(0, txBody + d)) }
+    func changeTxSurface(_ d: Int) { txSurface = ((txSurface + d) % 3 + 3) % 3 }
+    func changeTxLevel(_ d: Int) { txLevel = min(10, max(0, txLevel + d)) }
+    func toggleTxIdle(_ d: Int) { txIdle.toggle() }
     func changeSDStrike(_ d: Int) { sdStrike = min(10, max(0, sdStrike + d)) }
     func changeSDAttack(_ d: Int) { sdAttack = min(10, max(0, sdAttack + d)) }
     func toggleSDFollow(_ d: Int) { sdFollow.toggle() }

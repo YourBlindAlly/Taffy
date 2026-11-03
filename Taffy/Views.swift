@@ -212,6 +212,35 @@ struct SettingsRows: View {
     }
 }
 
+struct SettingsRowsTexture: View {
+    @EnvironmentObject var conductor: Conductor
+
+    var body: some View {
+        Section(header: Text("Texture")) {
+            AdjustableRow(title: "Texture density", value: "\(conductor.txDensity)",
+                          onIncrement: { conductor.changeTxDensity(1) }, onDecrement: { conductor.changeTxDensity(-1) })
+            AdjustableRow(title: "Texture motion", value: conductor.txMotionName,
+                          onIncrement: { conductor.changeTxMotion(1) }, onDecrement: { conductor.changeTxMotion(-1) })
+            AdjustableRow(title: "Texture speed", value: "\(conductor.txSpeed)",
+                          onIncrement: { conductor.changeTxSpeed(1) }, onDecrement: { conductor.changeTxSpeed(-1) })
+            AdjustableRow(title: "Texture variation", value: "\(conductor.txVary)",
+                          onIncrement: { conductor.changeTxVary(1) }, onDecrement: { conductor.changeTxVary(-1) })
+            AdjustableRow(title: "Pebble size", value: "\(conductor.txSize)",
+                          onIncrement: { conductor.changeTxSize(1) }, onDecrement: { conductor.changeTxSize(-1) })
+            AdjustableRow(title: "Slide noise", value: "\(conductor.txHiss)",
+                          onIncrement: { conductor.changeTxHiss(1) }, onDecrement: { conductor.changeTxHiss(-1) })
+            AdjustableRow(title: "Surface hum", value: "\(conductor.txBody)",
+                          onIncrement: { conductor.changeTxBody(1) }, onDecrement: { conductor.changeTxBody(-1) })
+            AdjustableRow(title: "Surface", value: conductor.txSurfaceName,
+                          onIncrement: { conductor.changeTxSurface(1) }, onDecrement: { conductor.changeTxSurface(-1) })
+            AdjustableRow(title: "Texture level", value: "\(conductor.txLevel)",
+                          onIncrement: { conductor.changeTxLevel(1) }, onDecrement: { conductor.changeTxLevel(-1) })
+            AdjustableRow(title: "Texture when idle", value: conductor.txIdle ? "Keeps going" : "Only while playing",
+                          onIncrement: { conductor.toggleTxIdle(1) }, onDecrement: { conductor.toggleTxIdle(-1) })
+        }
+    }
+}
+
 struct SettingsRowsMore: View {
     @EnvironmentObject var conductor: Conductor
 
@@ -260,6 +289,7 @@ struct StartView: View {
                     }
                 }
                 SettingsRows()
+                SettingsRowsTexture()
                 SettingsRowsMore()
             }
             .navigationTitle("Taffy")
@@ -277,6 +307,7 @@ struct SettingsSheet: View {
         NavigationView {
             Form {
                 SettingsRows()
+                SettingsRowsTexture()
                 SettingsRowsMore()
                 Section {
                     Button("Back to the start screen") { onLeave() }

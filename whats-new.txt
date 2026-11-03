@@ -1,1 +1,1 @@
-Raindrops no longer sound like little animals yipping. They are now short, soft, high plinks with a tiny upward blip, like real drops, and the Rain window sound sits higher.
+New Texture section in Settings: a rain stick. Soft slide noise plus lots of tiny atonal pebble plinks that also set a wooden tube humming. Motion can be steady, a cascade that tips itself, a swing like a hand, shaken, or random. Two new sounds to try: Rain stick and Swinging pebbles.

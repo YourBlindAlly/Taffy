@@ -95,6 +95,12 @@ final class Synth {
     private let pPA = UnsafeMutablePointer<Float>.allocate(capacity: 80)
     private let pPD = UnsafeMutablePointer<Float>.allocate(capacity: 80)
     private let modalTable = UnsafeMutablePointer<Float>.allocate(capacity: 75)
+    // texture layer (rain stick and friends): 0 accent, 1 cycle kind, 2 lump, 3...6 hiss filters, 7/8 body resonator, 9 next slot, 10 lump target
+    private let txF = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    // 0 time in cycle, 1 cycle length, 2 decay time, 4 samples to next lump change, 5 settings key
+    private let txD = UnsafeMutablePointer<Double>.allocate(capacity: 8)
+    // eight pebble resonators, eight floats each: c1, c2, y1, y2, panL, panR, excitation, sin(theta)
+    private let txSlot = UnsafeMutablePointer<Float>.allocate(capacity: 64)
 
     init() {
         params.initialize(repeating: 0, count: 128)
@@ -175,6 +181,13 @@ final class Synth {
         pPA.initialize(repeating: 0, count: 80)
         pPD.initialize(repeating: 0.999, count: 80)
         modalTable.initialize(repeating: 0, count: 75)
+        txF.initialize(repeating: 0, count: 16)
+        txF[2] = 1
+        txF[10] = 1
+        txD.initialize(repeating: 0, count: 8)
+        txSlot.initialize(repeating: 0, count: 64)
+        params[108] = 2800
+        params[106] = 9
         // each row: five partial ratios, five partial amplitudes, five ring times in seconds.
         // The fifth partial is a twin of the first, a hair sharp, which makes the slow beating of real chimes and bowls.
         let tube: [Float] = [1, 2.7, 5.2, 8.5, 1.003, 1, 0.3, 0.1, 0.03, 0.55, 6, 3.0, 1.4, 0.7, 6]
@@ -355,6 +368,22 @@ final class Synth {
     /// true: a note change fades the voice out, jumps and fades back in (about 12 ms) instead of gliding.
     func setSnap(_ on: Bool) { params[89] = on ? 1 : 0 }
 
+    /// Rain stick and other granular textures. rate = pebble hits per second at full flow (0 = off),
+    /// mode 0 steady, 1 cascade that tips itself, 2 swing, 3 shaken, 4 random. period in seconds is the length of one cascade.
+    func setTexture(rate: Double, mode: Int, period: Double, vary: Double, size: Double, hiss: Double,
+                    body: Double, surface: Int, level: Double, idle: Bool) {
+        params[104] = Float(max(0, rate))
+        params[105] = Float(mode)
+        params[106] = Float(max(0.3, period))
+        params[107] = Float(max(0, min(1, vary)))
+        params[108] = Float(max(300, size))
+        params[109] = Float(max(0, hiss))
+        params[110] = Float(max(0, body))
+        params[111] = Float(surface)
+        params[112] = Float(max(0, min(1, level)))
+        params[113] = idle ? 1 : 0
+    }
+
     func setStardustMask(_ mask: Int) { params[80] = Float(mask) }
 
     func setBassNote(_ n: Double) { params[30] = Float(n) }
@@ -408,6 +437,7 @@ final class Synth {
         let pAtkInc = self.pAtkInc
         let pKind = self.pKind, pPh = self.pPh, pPInc = self.pPInc, pPA = self.pPA, pPD = self.pPD
         let modalTable = self.modalTable
+        let txF = self.txF, txD = self.txD, txSlot = self.txSlot
         let srF: Float = Float(sr)
         let twoPi: Float = 2 * Float.pi
 
@@ -618,6 +648,73 @@ final class Synth {
                 let theta: Float = (pos * spread + 1) * Float.pi / 4
                 panL[pv] = cosf(theta) * 1.4142
                 panR[pv] = sinf(theta) * 1.4142
+            }
+
+            // texture layer settings
+            let txRate: Float = params[104]
+            let txMode: Int = Int(params[105])
+            let txPeriod: Float = max(0.3, params[106])
+            let txVary: Float = params[107]
+            let txSize: Float = max(300, params[108])
+            let txHiss: Float = params[109]
+            let txBody: Float = params[110]
+            let txSurface: Int = Int(params[111])
+            let txLevel: Float = params[112]
+            let txIdle: Bool = params[113] > 0.5
+            let txDt: Double = 1 / sr
+            let txLumpCoef: Float = 1 - expf(-1 / (0.05 * srF))
+            let hissK1: Float = 1 - expf(-twoPi * 4800 / srF)
+            let hissK2: Float = 1 - expf(-twoPi * 1000 / srF)
+            var bodyHz: Float = 240
+            var bodyTau: Float = 0.18
+            if txSurface == 1 {
+                bodyHz = 130; bodyTau = 0.45
+            } else if txSurface == 2 {
+                bodyHz = 180; bodyTau = 0.3
+            }
+            let bodyR: Float = expf(-1 / (bodyTau * srF))
+            let bodyTh: Float = twoPi * bodyHz / srF
+            let bodyC1: Float = 2 * bodyR * cosf(bodyTh)
+            let bodyC2: Float = bodyR * bodyR
+            let bodyIn: Float = sinf(bodyTh)
+            let excDecay: Float = expf(-1 / (0.0007 * srF))
+            let txOn: Bool = txRate > 0.01 || txHiss > 0.001
+            let txKey: Double = Double(txMode) + Double(txPeriod) * 16 + Double(txVary) * 1024
+            if txKey != txD[5] {
+                txD[5] = txKey
+                txD[1] = 0
+            }
+
+            // a new cycle: a cascade that dies away, one swing of the hand, or one shake
+            func txNewCycle() {
+                var m: Int = txMode
+                var scale: Float = 1
+                var v: Float = txVary
+                if txMode == 4 {
+                    m = 1 + Int(rand01() * 2.999)
+                    scale = 0.6 + 1.2 * rand01()
+                    v = max(v, 0.7)
+                }
+                let modeScale: Float = m == 1 ? 1 : (m == 2 ? 0.3 : 0.12)
+                let jitter: Float = 1 + (rand01() - 0.5) * v * 1.2
+                let p: Float = max(0.15, txPeriod * modeScale * scale * jitter)
+                txF[1] = Float(m)
+                txD[2] = 1
+                txF[0] = 1
+                if m == 0 {
+                    txD[1] = 4
+                } else if m == 1 {
+                    txD[2] = Double(p * 0.28)
+                    txD[1] = Double(p * (1.25 + v * 0.6 * rand01()))
+                    txF[0] = 1 - v * 0.4 * rand01()
+                } else if m == 2 {
+                    txD[1] = Double(p)
+                    txF[0] = 1 - v * 0.6 * rand01()
+                } else {
+                    txD[2] = Double(p * 0.3)
+                    txD[1] = Double(p * (1 + v * (rand01() - 0.5)))
+                    txF[0] = 1 - v * 0.5 * rand01()
+                }
             }
 
             for i in 0..<n {
@@ -1162,9 +1259,97 @@ final class Synth {
                 let sdGate: Float = sdIdle ? 1 : min(1, env * 3)
                 let sdScale: Float = sdLevel * master * sdGate * 0.7
 
+                var texL: Float = 0
+                var texR: Float = 0
+                let txActive: Bool = txOn && (txIdle || env > 0.05)
+                if txActive {
+                    txD[0] += txDt
+                    if txD[0] >= txD[1] {
+                        txD[0] -= txD[1]
+                        if txD[0] > 5 { txD[0] = 0 }
+                        txNewCycle()
+                    }
+                    let tc: Float = Float(txD[0])
+                    let cm: Int = Int(txF[1])
+                    var shape: Float = 1
+                    if cm == 1 || cm == 3 {
+                        let att: Float = cm == 3 ? 0.03 : 0.25
+                        let rise: Float = 1 - expf(-tc / att)
+                        let fall: Float = expf(-tc / Float(txD[2]))
+                        shape = rise * fall * 1.4 * txF[0]
+                    } else if cm == 2 {
+                        let bell: Float = 0.5 - 0.5 * cosf(twoPi * tc / Float(txD[1]))
+                        shape = powf(bell, 1.4) * txF[0]
+                    }
+                    // the flow is a little lumpy, like seeds catching on the spines
+                    txD[4] -= 1
+                    if txD[4] <= 0 {
+                        txD[4] = sr * (0.03 + 0.08 * Double(rand01()))
+                        txF[10] = 0.4 + 1.2 * rand01()
+                    }
+                    txF[2] += (txF[10] - txF[2]) * txLumpCoef
+                    let lump: Float = 1 + (txF[2] - 1) * (0.3 + 0.7 * txVary)
+                    let flow: Float = shape * lump
+                    var kick: Float = 0
+                    if rand01() < txRate * flow * Float(txDt) {
+                        let r: Float = rand01()
+                        let a: Float = (0.15 + 0.85 * r * r * r) * (0.4 + 0.6 * sqrtf(max(0, shape)))
+                        let f: Float = min(0.45 * srF, txSize * exp2f((rand01() - 0.5) * 1.8))
+                        let th: Float = twoPi * f / srF
+                        var tau: Float = 0.003 + 0.004 * rand01()
+                        tau = tau * min(2.5, max(0.5, sqrtf(3000 / f)))
+                        let rr: Float = expf(-1 / (tau * srF))
+                        let slot: Int = Int(txF[9]) % 8
+                        txF[9] = Float((slot + 1) % 8)
+                        let b: Int = slot * 8
+                        txSlot[b] = 2 * rr * cosf(th)
+                        txSlot[b + 1] = rr * rr
+                        let pos: Float = (rand01() * 2 - 1) * spreadNow
+                        let pth: Float = (pos + 1) * Float.pi / 4
+                        txSlot[b + 4] = cosf(pth) * 1.4142
+                        txSlot[b + 5] = sinf(pth) * 1.4142
+                        txSlot[b + 6] = a
+                        txSlot[b + 7] = sinf(th)
+                        kick = a * txBody
+                    }
+                    let nz: Float = rand01() * 2 - 1
+                    var pl: Float = 0
+                    var pr: Float = 0
+                    for k in 0..<8 {
+                        let b: Int = k * 8
+                        let y1: Float = txSlot[b + 2]
+                        let ex: Float = txSlot[b + 6]
+                        if ex > 0.0005 || abs(y1) > 0.0003 {
+                            let y: Float = txSlot[b] * y1 - txSlot[b + 1] * txSlot[b + 3] + nz * ex * txSlot[b + 7]
+                            txSlot[b + 3] = y1
+                            txSlot[b + 2] = y
+                            txSlot[b + 6] = ex * excDecay
+                            pl += y * txSlot[b + 4]
+                            pr += y * txSlot[b + 5]
+                        }
+                    }
+                    let by: Float = bodyC1 * txF[7] - bodyC2 * txF[8] + kick * bodyIn
+                    txF[8] = txF[7]
+                    txF[7] = by
+                    let nL: Float = rand01() * 2 - 1
+                    let nR: Float = rand01() * 2 - 1
+                    txF[3] += hissK1 * (nL - txF[3])
+                    txF[4] += hissK2 * (txF[3] - txF[4])
+                    txF[5] += hissK1 * (nR - txF[5])
+                    txF[6] += hissK2 * (txF[5] - txF[6])
+                    let hissAmp: Float = txHiss * flow
+                    texL = pl + by + (txF[3] - txF[4]) * hissAmp
+                    texR = pr + by + (txF[5] - txF[6]) * hissAmp
+                }
+                // loud pebbles can pile up, so ease the peaks down without touching the quiet detail
+                texL = texL / (1 + abs(texL))
+                texR = texR / (1 + abs(texR))
+                let txGate: Float = txIdle ? 1 : min(1, env * 3)
+                let texScale: Float = txLevel * master * txGate * 0.8
+
                 let burstS: Float = 0
-                outL[i] = left + bassS + spL * sdScale + burstS
-                outR[i] = right + bassS + spR * sdScale + burstS
+                outL[i] = left + bassS + spL * sdScale + texL * texScale + burstS
+                outR[i] = right + bassS + spR * sdScale + texR * texScale + burstS
                 w = (w + 1) & mask
             }
             bassF[0] = atkPos
