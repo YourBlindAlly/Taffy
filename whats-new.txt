@@ -1,1 +1,1 @@
-New Texture section in Settings: a rain stick. Soft slide noise plus lots of tiny atonal pebble plinks that also set a wooden tube humming. Motion can be steady, a cascade that tips itself, a swing like a hand, shaken, or random. Two new sounds to try: Rain stick and Swinging pebbles.
+Rain stick refined. The slide noise is now made of tiny specks that fall with the pebbles, with a narrower, softer filter, and it rubs the wood a little. The wood hum rings for a shorter time and sits further back.

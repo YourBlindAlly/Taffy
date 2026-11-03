@@ -663,14 +663,15 @@ final class Synth {
             let txIdle: Bool = params[113] > 0.5
             let txDt: Double = 1 / sr
             let txLumpCoef: Float = 1 - expf(-1 / (0.05 * srF))
-            let hissK1: Float = 1 - expf(-twoPi * 4800 / srF)
-            let hissK2: Float = 1 - expf(-twoPi * 1000 / srF)
+            let hissK1: Float = 1 - expf(-twoPi * 3600 / srF)
+            let hissK2: Float = 1 - expf(-twoPi * 1400 / srF)
+            let dustDecay: Float = expf(-1 / (0.0008 * srF))
             var bodyHz: Float = 240
-            var bodyTau: Float = 0.18
+            var bodyTau: Float = 0.07
             if txSurface == 1 {
-                bodyHz = 130; bodyTau = 0.45
+                bodyHz = 130; bodyTau = 0.25
             } else if txSurface == 2 {
-                bodyHz = 180; bodyTau = 0.3
+                bodyHz = 180; bodyTau = 0.14
             }
             let bodyR: Float = expf(-1 / (bodyTau * srF))
             let bodyTh: Float = twoPi * bodyHz / srF
@@ -1328,9 +1329,18 @@ final class Synth {
                             pr += y * txSlot[b + 5]
                         }
                     }
-                    let by: Float = bodyC1 * txF[7] - bodyC2 * txF[8] + kick * bodyIn
-                    txF[8] = txF[7]
-                    txF[7] = by
+                    // the slide is made of tiny specks that fall as often as the pebbles do, so it follows the flow grain by grain
+                    let dustP: Float = 4000 * flow * Float(txDt)
+                    if rand01() < dustP {
+                        let q: Float = rand01()
+                        txF[11] = max(txF[11], q * q)
+                    }
+                    if rand01() < dustP {
+                        let q: Float = rand01()
+                        txF[12] = max(txF[12], q * q)
+                    }
+                    txF[11] *= dustDecay
+                    txF[12] *= dustDecay
                     let nL: Float = rand01() * 2 - 1
                     let nR: Float = rand01() * 2 - 1
                     txF[3] += hissK1 * (nL - txF[3])
@@ -1338,8 +1348,15 @@ final class Synth {
                     txF[5] += hissK1 * (nR - txF[5])
                     txF[6] += hissK2 * (txF[5] - txF[6])
                     let hissAmp: Float = txHiss * flow
-                    texL = pl + by + (txF[3] - txF[4]) * hissAmp
-                    texR = pr + by + (txF[5] - txF[6]) * hissAmp
+                    let hl: Float = (txF[3] - txF[4]) * txF[11] * hissAmp
+                    let hr: Float = (txF[5] - txF[6]) * txF[12] * hissAmp
+                    // the sliding also rubs the wood, which ties the three sounds together
+                    let drive: Float = (hl + hr) * txBody * 0.4
+                    let by: Float = bodyC1 * txF[7] - bodyC2 * txF[8] + (kick + drive) * bodyIn
+                    txF[8] = txF[7]
+                    txF[7] = by
+                    texL = pl + by + hl
+                    texR = pr + by + hr
                 }
                 // loud pebbles can pile up, so ease the peaks down without touching the quiet detail
                 texL = texL / (1 + abs(texL))

@@ -367,7 +367,7 @@ final class Conductor: ObservableObject {
         let txRate: Double = txDensity == 0 ? 0 : 6 * pow(1.5, Double(txDensity))
         synth.setTexture(rate: txRate, mode: txMotion, period: 24 * pow(0.78, Double(txSpeed - 1)),
                          vary: Double(txVary) / 10.0, size: 1200 * pow(5.5, Double(10 - txSize) / 10.0),
-                         hiss: Double(txHiss) / 10.0 * 1.2, body: Double(txBody) / 10.0 * 0.12,
+                         hiss: Double(txHiss) / 10.0 * 5, body: Double(txBody) / 10.0 * 0.08,
                          surface: txSurface, level: Double(txLevel) / 10.0, idle: txIdle)
         synth.setStardustStrike(Double(sdStrike))
         synth.setStardustSpan(sdRange)
