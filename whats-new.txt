@@ -1,1 +1,1 @@
-Rain stick: the plinks are quieter, and the slide now has a hollow tube body around it, a soft low ringing that follows the pebbles. The Surface hum setting controls how much of it you hear.
+Rain stick: the ringing surface is gone. Surface now picks what the pebbles land on: umbrella, thin wood, box, drum skin or tin roof, each a short damped body with no ringing. Surface amount sets how much you hear. New Pebble pegs setting turns the plinks down or off, so only the sliding grains are left. The Rain stick preset now uses thin wood.

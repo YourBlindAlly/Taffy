@@ -101,6 +101,8 @@ final class Synth {
     private let txD = UnsafeMutablePointer<Double>.allocate(capacity: 8)
     // eight pebble resonators, eight floats each: c1, c2, y1, y2, panL, panR, excitation, sin(theta)
     private let txSlot = UnsafeMutablePointer<Float>.allocate(capacity: 64)
+    // surface bank coefficients, four resonances of four floats: c1, c2, input gain, spare
+    private let txSurf = UnsafeMutablePointer<Float>.allocate(capacity: 16)
 
     init() {
         params.initialize(repeating: 0, count: 128)
@@ -186,6 +188,7 @@ final class Synth {
         txF[10] = 1
         txD.initialize(repeating: 0, count: 8)
         txSlot.initialize(repeating: 0, count: 64)
+        txSurf.initialize(repeating: 0, count: 16)
         params[108] = 2800
         params[106] = 9
         // each row: five partial ratios, five partial amplitudes, five ring times in seconds.
@@ -371,7 +374,7 @@ final class Synth {
     /// Rain stick and other granular textures. rate = pebble hits per second at full flow (0 = off),
     /// mode 0 steady, 1 cascade that tips itself, 2 swing, 3 shaken, 4 random. period in seconds is the length of one cascade.
     func setTexture(rate: Double, mode: Int, period: Double, vary: Double, size: Double, hiss: Double,
-                    body: Double, surface: Int, level: Double, idle: Bool) {
+                    body: Double, surface: Int, level: Double, idle: Bool, pegs: Double) {
         params[104] = Float(max(0, rate))
         params[105] = Float(mode)
         params[106] = Float(max(0.3, period))
@@ -382,6 +385,7 @@ final class Synth {
         params[111] = Float(surface)
         params[112] = Float(max(0, min(1, level)))
         params[113] = idle ? 1 : 0
+        params[114] = Float(max(0, min(10, pegs)))
     }
 
     func setStardustMask(_ mask: Int) { params[80] = Float(mask) }
@@ -437,7 +441,7 @@ final class Synth {
         let pAtkInc = self.pAtkInc
         let pKind = self.pKind, pPh = self.pPh, pPInc = self.pPInc, pPA = self.pPA, pPD = self.pPD
         let modalTable = self.modalTable
-        let txF = self.txF, txD = self.txD, txSlot = self.txSlot
+        let txF = self.txF, txD = self.txD, txSlot = self.txSlot, txSurf = self.txSurf
         let srF: Float = Float(sr)
         let twoPi: Float = 2 * Float.pi
 
@@ -666,32 +670,25 @@ final class Synth {
             let hissK1: Float = 1 - expf(-twoPi * 3600 / srF)
             let hissK2: Float = 1 - expf(-twoPi * 1400 / srF)
             let dustDecay: Float = expf(-1 / (0.0008 * srF))
-            var bodyHz: Float = 240
-            var bodyTau: Float = 0.07
-            if txSurface == 1 {
-                bodyHz = 130; bodyTau = 0.25
-            } else if txSurface == 2 {
-                bodyHz = 180; bodyTau = 0.14
-            }
-            let bodyR: Float = expf(-1 / (bodyTau * srF))
-            let bodyTh: Float = twoPi * bodyHz / srF
-            let bodyC1: Float = 2 * bodyR * cosf(bodyTh)
-            let bodyC2: Float = bodyR * bodyR
-            let bodyIn: Float = sinf(bodyTh)
             let excDecay: Float = expf(-1 / (0.0007 * srF))
-            // a hollow tube around the pebbles: three soft resonances that the slide and plinks excite
-            let tubeR: Float = expf(-1 / (0.045 * srF))
-            let tubeTh1: Float = twoPi * bodyHz * 1.6 / srF
-            let tubeTh2: Float = twoPi * bodyHz * 1.6 * 2.1 / srF
-            let tubeTh3: Float = twoPi * bodyHz * 1.6 * 3.3 / srF
-            let tubeC1a: Float = 2 * tubeR * cosf(tubeTh1)
-            let tubeC1b: Float = 2 * tubeR * cosf(tubeTh2)
-            let tubeC1c: Float = 2 * tubeR * cosf(tubeTh3)
-            let tubeC2: Float = tubeR * tubeR
-            let tubeIn1: Float = sinf(tubeTh1)
-            let tubeIn2: Float = sinf(tubeTh2)
-            let tubeIn3: Float = sinf(tubeTh3)
-            let tubeAmt: Float = txBody * 1.2
+            // the surface: a few broad, quickly damped resonances, blended in by the surface amount
+            let surfOn: Bool = txSurface > 0 && txBody > 0.001
+            if surfOn {
+                let sb: Int = (min(5, txSurface) - 1) * 13
+                let sg: Float = txSurfTable[sb]
+                for k in 0..<4 {
+                    let sf: Float = txSurfTable[sb + 1 + k * 3]
+                    let st: Float = txSurfTable[sb + 2 + k * 3]
+                    let sw: Float = txSurfTable[sb + 3 + k * 3]
+                    let sr0: Float = expf(-1 / (st * srF))
+                    let sth: Float = twoPi * sf / srF
+                    txSurf[k * 4] = 2 * sr0 * cosf(sth)
+                    txSurf[k * 4 + 1] = sr0 * sr0
+                    txSurf[k * 4 + 2] = 2 * (1 - sr0) * sinf(sth) * sw * sg
+                }
+            }
+            let surfDry: Float = surfOn ? 1 - 0.35 * txBody : 1
+            let pegGain: Float = 0.12 * params[114]
             let txOn: Bool = txRate > 0.01 || txHiss > 0.001
             let txKey: Double = Double(txMode) + Double(txPeriod) * 16 + Double(txVary) * 1024
             if txKey != txD[5] {
@@ -1304,7 +1301,6 @@ final class Synth {
                     txF[2] += (txF[10] - txF[2]) * txLumpCoef
                     let lump: Float = 1 + (txF[2] - 1) * (0.3 + 0.7 * txVary)
                     let flow: Float = shape * lump
-                    var kick: Float = 0
                     if rand01() < txRate * flow * Float(txDt) {
                         let r: Float = rand01()
                         let a: Float = (0.15 + 0.85 * r * r * r) * (0.08 + 0.92 * min(1, shape))
@@ -1324,7 +1320,6 @@ final class Synth {
                         txSlot[b + 5] = sinf(pth) * 1.4142
                         txSlot[b + 6] = a
                         txSlot[b + 7] = sinf(th)
-                        kick = a * txBody
                         // each pebble also scrapes a little at the spot where it lands
                         txF[11] = max(txF[11], a * 0.6 * txSlot[b + 4])
                         txF[12] = max(txF[12], a * 0.6 * txSlot[b + 5])
@@ -1341,8 +1336,8 @@ final class Synth {
                             txSlot[b + 3] = y1
                             txSlot[b + 2] = y
                             txSlot[b + 6] = ex * excDecay
-                            pl += 0.6 * y * txSlot[b + 4]
-                            pr += 0.6 * y * txSlot[b + 5]
+                            pl += pegGain * y * txSlot[b + 4]
+                            pr += pegGain * y * txSlot[b + 5]
                         }
                     }
                     // the slide is made of tiny specks that fall as often as the pebbles do, so it follows the flow grain by grain
@@ -1365,21 +1360,32 @@ final class Synth {
                     let hissAmp: Float = txHiss * flow
                     let hl: Float = (txF[3] - txF[4]) * txF[11] * hissAmp
                     let hr: Float = (txF[5] - txF[6]) * txF[12] * hissAmp
-                    // the sliding also rubs the wood, which ties the three sounds together
-                    let drive: Float = (hl + hr) * txBody * 0.4
-                    let by: Float = bodyC1 * txF[7] - bodyC2 * txF[8] + (kick + drive) * bodyIn
-                    txF[8] = txF[7]
-                    txF[7] = by
-                    let tin: Float = (hl + hr) * 0.25 + (pl + pr) * 0.075
-                    let ta: Float = tubeC1a * txF[16] - tubeC2 * txF[17] + tin * tubeIn1
-                    let tb: Float = tubeC1b * txF[18] - tubeC2 * txF[19] + tin * tubeIn2
-                    let tc3: Float = tubeC1c * txF[20] - tubeC2 * txF[21] + tin * tubeIn3
-                    txF[17] = txF[16]; txF[16] = ta
-                    txF[19] = txF[18]; txF[18] = tb
-                    txF[21] = txF[20]; txF[20] = tc3
-                    let tube: Float = (ta + 0.6 * tb + 0.4 * tc3) * tubeAmt
-                    texL = pl + by + hl + tube
-                    texR = pr + by + hr + tube
+                    if surfOn {
+                        let xl: Float = (pl + hl) * 0.5 + nL * txF[11] * hissAmp * 0.5
+                        let xr: Float = (pr + hr) * 0.5 + nR * txF[12] * hissAmp * 0.5
+                        var wl: Float = 0
+                        var wr: Float = 0
+                        for k in 0..<4 {
+                            let c1: Float = txSurf[k * 4]
+                            let c2: Float = txSurf[k * 4 + 1]
+                            let gi: Float = txSurf[k * 4 + 2]
+                            let il: Int = 16 + k * 2
+                            let ir: Int = 24 + k * 2
+                            let yl: Float = c1 * txF[il] - c2 * txF[il + 1] + xl * gi
+                            txF[il + 1] = txF[il]
+                            txF[il] = yl
+                            let yr: Float = c1 * txF[ir] - c2 * txF[ir + 1] + xr * gi
+                            txF[ir + 1] = txF[ir]
+                            txF[ir] = yr
+                            wl += yl
+                            wr += yr
+                        }
+                        texL = (pl + hl) * surfDry + wl * txBody
+                        texR = (pr + hr) * surfDry + wr * txBody
+                    } else {
+                        texL = pl + hl
+                        texR = pr + hr
+                    }
                 }
                 // loud pebbles can pile up, so ease the peaks down without touching the quiet detail
                 texL = texL / (1 + abs(texL))
@@ -1429,3 +1435,13 @@ final class Synth {
         }
     }
 }
+
+/// Surface bank: per surface a loudness gain, then four resonances of (Hz, decay seconds, weight).
+/// Umbrella, thin wood, box, drum skin, tin roof. All are kept short so they colour the pebbles without ringing.
+private let txSurfTable: [Float] = [
+    2.1, 700, 0.0025, 1, 1500, 0.0022, 1, 2600, 0.002, 0.8, 4200, 0.0015, 0.5,
+    3.8, 330, 0.006, 1, 760, 0.0045, 0.9, 1350, 0.0035, 0.6, 2200, 0.0028, 0.4,
+    5.1, 180, 0.010, 1, 360, 0.008, 0.9, 640, 0.0055, 0.7, 1000, 0.004, 0.4,
+    7.2, 110, 0.016, 1, 170, 0.013, 0.8, 240, 0.010, 0.6, 360, 0.007, 0.4,
+    2.0, 900, 0.0035, 1, 1800, 0.003, 1, 3000, 0.0022, 0.9, 4800, 0.0016, 0.7
+]

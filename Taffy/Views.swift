@@ -229,7 +229,9 @@ struct SettingsRowsTexture: View {
                           onIncrement: { conductor.changeTxSize(1) }, onDecrement: { conductor.changeTxSize(-1) })
             AdjustableRow(title: "Slide noise", value: "\(conductor.txHiss)",
                           onIncrement: { conductor.changeTxHiss(1) }, onDecrement: { conductor.changeTxHiss(-1) })
-            AdjustableRow(title: "Surface hum", value: "\(conductor.txBody)",
+            AdjustableRow(title: "Pebble pegs", value: "\(conductor.txPegs)",
+                          onIncrement: { conductor.changeTxPegs(1) }, onDecrement: { conductor.changeTxPegs(-1) })
+            AdjustableRow(title: "Surface amount", value: "\(conductor.txBody)",
                           onIncrement: { conductor.changeTxBody(1) }, onDecrement: { conductor.changeTxBody(-1) })
             AdjustableRow(title: "Surface", value: conductor.txSurfaceName,
                           onIncrement: { conductor.changeTxSurface(1) }, onDecrement: { conductor.changeTxSurface(-1) })

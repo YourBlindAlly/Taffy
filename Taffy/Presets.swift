@@ -53,7 +53,9 @@ enum SoundRandomizer {
         ints["txSpeed"] = Int.random(in: 3...8)
         ints["txVary"] = Int.random(in: 2...7)
         ints["txSize"] = Int.random(in: 2...8)
-        ints["txSurface"] = Int.random(in: 0...2)
+        ints["txSurface"] = Int.random(in: 0...5)
+        ints["txPegs"] = Int.random(in: 3...6)
+        ints["txBody"] = Int.random(in: 4...8)
         ints["txLevel"] = Int.random(in: 2...3)
 
         var mod = Conductor.factoryMod
@@ -80,7 +82,7 @@ enum FactoryPresets {
         "bassSound": 0, "bassLevel": 4, "bassDecay": 5, "pump": 0,
         "fmLevel": 0, "fmRatio": 0, "fmDepth": 3,
         "sdDensity": 0, "sdKind": 0, "sdNotes": 0, "sdLowS": 48, "sdSpanS": 24, "sdLength": 5, "sdBright": 5, "sdLevel": 3, "sdAttack": 5, "sdStrike": 5, "sdFollow": 0,
-        "txDensity": 0, "txMotion": 1, "txSpeed": 5, "txVary": 4, "txSize": 5, "txHiss": 4, "txBody": 4, "txSurface": 0, "txLevel": 3,
+        "txDensity": 0, "txMotion": 1, "txSpeed": 5, "txVary": 4, "txSize": 5, "txHiss": 4, "txPegs": 5, "txBody": 6, "txSurface": 0, "txLevel": 3,
         "softness": 8, "zBuzz": 6, "zHiss": 5, "zMetal": 4,
         "reverbSize": 1, "reverbAmt": 4, "echoAmt": 0, "echoTime": 6, "echoFb": 4, "shimmer": 0, "tuning": 0
     ]
@@ -95,11 +97,11 @@ enum FactoryPresets {
 
     static let all: [SoundPreset] = [
         make("Rain stick", ["sound": 10, "bloom": 6, "release": 8, "chorus": 3, "reverbSize": 2, "reverbAmt": 5,
-                            "txDensity": 6, "txMotion": 1, "txSpeed": 5, "txVary": 5, "txSize": 5, "txHiss": 4, "txBody": 4,
-                            "txSurface": 0, "txLevel": 4]),
+                            "txDensity": 6, "txMotion": 1, "txSpeed": 5, "txVary": 5, "txSize": 5, "txHiss": 4, "txPegs": 5, "txBody": 6,
+                            "txSurface": 2, "txLevel": 4]),
         make("Swinging pebbles", ["sound": 6, "bloom": 5, "release": 8, "chorus": 3, "reverbSize": 2, "reverbAmt": 5,
-                                  "txDensity": 5, "txMotion": 2, "txSpeed": 6, "txVary": 6, "txSize": 3, "txHiss": 3, "txBody": 6,
-                                  "txSurface": 2, "txLevel": 4]),
+                                  "txDensity": 5, "txMotion": 2, "txSpeed": 6, "txVary": 6, "txSize": 3, "txHiss": 3, "txPegs": 4, "txBody": 7,
+                                  "txSurface": 1, "txLevel": 4]),
         make("Glass bells", ["sound": 3, "fmLevel": 5, "fmRatio": 5, "fmDepth": 4, "bloom": 4, "chorus": 5]),
         make("Soft keys", ["sound": 1, "wave": 4, "fmLevel": 6, "fmRatio": 0, "fmDepth": 2, "bloom": 1, "release": 5, "chorus": 3]),
         make("Night sky", ["sound": 10, "bloom": 6, "release": 8, "chorus": 3, "sdDensity": 3, "sdKind": 0, "sdNotes": 1,
