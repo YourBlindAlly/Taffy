@@ -230,6 +230,9 @@ struct SettingsRowsMore: View {
             AdjustableRow(title: "Shimmer", value: "\(conductor.shimmer)",
                           onIncrement: { conductor.changeShimmer(1) }, onDecrement: { conductor.changeShimmer(-1) })
         }
+        Section {
+            Text("Build: " + BuildInfo.stamp)
+        }
         Section(header: Text("Tone")) {
             AdjustableRow(title: "Saw softness", value: "\(conductor.softness)",
                           onIncrement: { conductor.changeSoftness(1) }, onDecrement: { conductor.changeSoftness(-1) })

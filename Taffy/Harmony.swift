@@ -77,7 +77,7 @@ enum PitchNames {
     static let spoken = ["C", "C sharp", "D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A", "A sharp", "B"]
 }
 
-/// Every locked path is four steps; the chromatic (major and minor) paths are eight. A step is [voice, delta]: that one voice moves by delta.
+/// Every path is eight steps in Chord journeys (locked, major and minor); the other path styles use the first four rings. A step is [voice, delta]: that one voice moves by delta.
 /// Voices are 0 bass, 1 third, 2 fifth, 3 top (starts an octave above the bass).
 /// Chromatic tables (major, minor) move in semitones; the locked table moves in scale degrees.
 /// Sector order: 0 east (bright), 1 north-east (relative), 2 north-west (open),
@@ -103,12 +103,12 @@ enum PathTables {
     ]
 
     static let locked: [[[Int]]] = [
-        [[3, 1], [3, -2], [3, -1], [2, -1]],
-        [[3, -1], [2, 1], [1, 1], [3, 2]],
-        [[1, 1], [1, -2], [2, -1], [3, -2]],
-        [[2, 1], [1, 1], [3, 2], [1, 1]],
-        [[2, -1], [1, -1], [2, -1], [3, -2]],
-        [[1, 2], [3, 2], [1, -1], [3, -1]]
+        [[3, 1], [3, -2], [3, -1], [2, -1], [1, -1], [2, 1], [3, 1], [3, -1]],
+        [[3, -1], [2, 1], [1, 1], [3, 2], [1, -2], [3, 2], [2, -1], [2, -1]],
+        [[1, 1], [1, -2], [2, -1], [3, -2], [3, 2], [2, 2], [1, 2], [1, -1]],
+        [[2, 1], [1, 1], [3, 2], [1, 1], [2, 1], [2, -1], [3, -1], [1, -1]],
+        [[2, -1], [1, -1], [2, -1], [3, -2], [2, 1], [3, 1], [3, -1], [2, -1]],
+        [[1, 2], [3, 2], [1, -1], [3, -1], [1, -1], [3, -1], [2, 1], [1, -1]]
     ]
 }
 

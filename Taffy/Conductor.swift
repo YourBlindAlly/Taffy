@@ -446,8 +446,8 @@ final class Conductor: ObservableObject {
         return blended
     }
 
-    /// Chord journeys reaches eight rings in Wander and Free; every other style, and Locked, stops at four.
-    private var ringLimit: Int { return (pathStyle == .harmonic && mode != .locked) ? Harmony.journeyRings : Harmony.maxSteps }
+    /// Chord journeys reaches eight rings in every harmony mode; the other path styles stop at four.
+    private var ringLimit: Int { return pathStyle == .harmonic ? Harmony.journeyRings : Harmony.maxSteps }
 
     /// Rings 1 to 4 are one unit apart as before; the outer rings of a long journey are packed closer so eight fit on a phone.
     private func ringCoordinate(_ u: Double) -> Double {
@@ -458,6 +458,18 @@ final class Conductor: ObservableObject {
     /// True when the sounding chord is a root-position triad of the key (I, ii, iii, IV, V, vi or vii).
     private func isKeyChord() -> Bool {
         guard let low = lastPitches.min() else { return false }
+        if mode == .locked {
+            // over the drone the bass stays put, so it is the three upper voices that make the chord
+            var upper = Set<Int>()
+            for p in lastPitches.dropFirst() { upper.insert(((p % 12) + 12) % 12) }
+            for d in 0..<7 {
+                let a = (rootPc + Harmony.degreePitch(d, scale)) % 12
+                let b = (rootPc + Harmony.degreePitch(d + 2, scale)) % 12
+                let c = (rootPc + Harmony.degreePitch(d + 4, scale)) % 12
+                if upper == Set([a, b, c]) { return true }
+            }
+            return false
+        }
         var pcs = Set<Int>()
         for p in lastPitches { pcs.insert(((p % 12) + 12) % 12) }
         let bass = ((low % 12) + 12) % 12

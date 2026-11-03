@@ -91,7 +91,7 @@ def degrees(scale):
 walk("major home (C)", table("major"), [0, 4, 7, 12], chrom, 48, 8)
 walk("minor home (C)", table("minor"), [0, 3, 7, 12], chrom, 48, 8)
 for sc in SCALES:
-    walk("locked, %s on C" % sc, table("locked"), [0, 2, 4, 7], degrees(sc), 48)
+    walk("locked, %s on C" % sc, table("locked"), [0, 2, 4, 7], degrees(sc), 48, 8)
 
 print("\n%s" % ("OK" if problems == 0 else "%d problem(s)" % problems))
 sys.exit(1 if problems else 0)
