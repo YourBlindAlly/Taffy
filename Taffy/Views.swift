@@ -199,6 +199,8 @@ struct SettingsRows: View {
                           onIncrement: { conductor.changeSDBright(1) }, onDecrement: { conductor.changeSDBright(-1) })
             AdjustableRow(title: "Stardust attack", value: "\(conductor.sdAttack)",
                           onIncrement: { conductor.changeSDAttack(1) }, onDecrement: { conductor.changeSDAttack(-1) })
+            AdjustableRow(title: "Strike hardness", value: "\(conductor.sdStrike)",
+                          onIncrement: { conductor.changeSDStrike(1) }, onDecrement: { conductor.changeSDStrike(-1) })
             AdjustableRow(title: "Attack follows pitch", value: conductor.sdFollow ? "On, same softness at every pitch" : "Off, fixed time",
                           onIncrement: { conductor.toggleSDFollow(1) }, onDecrement: { conductor.toggleSDFollow(-1) })
         }

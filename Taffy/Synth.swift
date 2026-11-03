@@ -164,6 +164,7 @@ final class Synth {
         pAtkInc.initialize(repeating: 0.01, count: 16)
         params[81] = 5
         params[83] = 24
+        params[88] = 5
         pPh.initialize(repeating: 0, count: 80)
         pPInc.initialize(repeating: 0, count: 80)
         pPA.initialize(repeating: 0, count: 80)
@@ -171,7 +172,7 @@ final class Synth {
         modalTable.initialize(repeating: 0, count: 75)
         // each row: five partial ratios, five partial amplitudes, five ring times in seconds.
         // The fifth partial is a twin of the first, a hair sharp, which makes the slow beating of real chimes and bowls.
-        let tube: [Float] = [1, 2.756, 5.404, 8.933, 1.003, 1, 0.5, 0.22, 0.1, 0.55, 6, 3.5, 2.0, 1.1, 6]
+        let tube: [Float] = [1, 2.7, 5.2, 8.5, 1.003, 1, 0.3, 0.1, 0.03, 0.55, 6, 3.0, 1.4, 0.7, 6]
         let wood: [Float] = [1, 3.92, 9.2, 0, 0, 1, 0.4, 0.15, 0, 0, 0.6, 0.18, 0.06, 0.1, 0.1]
         let bamboo: [Float] = [1, 2.02, 3.1, 0, 0, 1, 0.5, 0.25, 0, 0, 0.45, 0.25, 0.12, 0.1, 0.1]
         let bowl: [Float] = [1, 2.71, 5.15, 8.4, 1.0035, 1, 0.6, 0.3, 0.12, 0.8, 12, 7, 4, 2, 12]
@@ -343,6 +344,9 @@ final class Synth {
         params[87] = Float(max(0, min(1, metal)))
     }
 
+    /// 0 very soft striker (felt, rubber over wood) ... 5 as before ... 10 hard metal. Soft strikes leave the upper modes weak.
+    func setStardustStrike(_ hardness: Double) { params[88] = Float(max(0, min(10, hardness))) }
+
     func setStardustMask(_ mask: Int) { params[80] = Float(mask) }
 
     func setBassNote(_ n: Double) { params[30] = Float(n) }
@@ -491,6 +495,7 @@ final class Synth {
             let sdAttack: Float = params[81]
             let sdFollow: Bool = params[82] > 0.5
             let sdSpan: Float = max(12, params[83])
+            let sdStrike: Float = params[88]
             let spreadNow: Float = isMono ? 0 : min(1, params[23] * 1.6)
             let slideCoef: Float = expf(-1 / (0.03 * srF))
             let sdAtkInc: Float = 1 / (0.003 * srF)
@@ -1042,7 +1047,11 @@ final class Synth {
                                 let ampJ: Float = modalTable[mk + 5 + j]
                                 let secs: Float = max(0.02, modalTable[mk + 10 + j] * sdLength)
                                 var scaled: Float = ampJ
-                                if j > 0 && j < 4 { scaled = ampJ * sdBright }
+                                if j > 0 && j < 4 {
+                                    scaled = ampJ * sdBright
+                                    let ex: Float = 0.9 * (5 - sdStrike) / 10 * (ratioJ - 1)
+                                    scaled = scaled * min(1.5, expf(-ex))
+                                }
                                 pPInc[idx] = mf * Double(ratioJ) / sr
                                 pPh[idx] = 0
                                 pPA[idx] = scaled

@@ -89,3 +89,6 @@ Rusty rejected v1: inharmonic partials per voice made chords dissonant, the fund
 
 ## Exact Stardust register (2026-11-01)
 Rusty measured his aluminum tube wind chimes: highest note a C at about 528 Hz, one octave range down to the C below, and could reach the A or G. Stardust lowest note is now 1 semitone steps (sdLow 0-60, MIDI 36 + n, stored as key sdLowS) and range is in semitones (sdRange 7-48, key sdSpanS; the top note is exclusive of span, so span 18 from G3 reaches C5). The Wind chimes and Wind and chimes factory sounds use G3 to C5 on pentatonic notes. Old 3-semitone and octave settings were replaced (their stored keys are ignored).
+
+## Strike hardness (2026-11-02)
+Rusty's tubes: thick-walled aluminum struck by a wood disk with a thin rubber-paint edge, so a soft strike; the earlier model was thin-walled and hard-struck (too many harmonics). Tube table now ratios 1, 2.7, 5.2, 8.5, amps 1, 0.3, 0.1, 0.03, ring times 6, 3, 1.4, 0.7 s. New Stardust "Strike hardness" (sdStrike 0-10, default 5 = old behaviour, factory Wind chimes = 2): modal partial j is scaled by exp(-0.9 * (5 - h) / 10 * (ratio - 1)), capped at 1.5, so soft strikes strip upper modes. Applies to all modal kinds (tube chimes, wood, bamboo, bowls, bottles).

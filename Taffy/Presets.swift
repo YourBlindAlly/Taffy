@@ -72,7 +72,7 @@ enum FactoryPresets {
         "spread": 5, "brightness": 5, "sweepSpeed": 4, "octVoices": 1, "octLevel": 8,
         "bassSound": 0, "bassLevel": 4, "bassDecay": 5, "pump": 0,
         "fmLevel": 0, "fmRatio": 0, "fmDepth": 3,
-        "sdDensity": 0, "sdKind": 0, "sdNotes": 0, "sdLowS": 48, "sdSpanS": 24, "sdLength": 5, "sdBright": 5, "sdLevel": 3, "sdAttack": 5, "sdFollow": 0,
+        "sdDensity": 0, "sdKind": 0, "sdNotes": 0, "sdLowS": 48, "sdSpanS": 24, "sdLength": 5, "sdBright": 5, "sdLevel": 3, "sdAttack": 5, "sdStrike": 5, "sdFollow": 0,
         "softness": 8, "zBuzz": 6, "zHiss": 5, "zMetal": 4,
         "reverbSize": 1, "reverbAmt": 4, "echoAmt": 0, "echoTime": 6, "echoFb": 4, "shimmer": 0, "tuning": 0
     ]
@@ -94,7 +94,7 @@ enum FactoryPresets {
                              "sdLowS": 48, "sdLength": 4, "sdLevel": 3]),
         make("Choir of bells", ["sound": 2, "fmLevel": 4, "fmRatio": 6, "fmDepth": 3, "bloom": 5, "chorus": 6, "release": 8]),
         make("Wind chimes", ["sound": 6, "bloom": 3, "chorus": 3, "sdDensity": 3, "sdKind": 5, "sdNotes": 2,
-                             "sdLowS": 19, "sdSpanS": 18, "sdLength": 6, "sdLevel": 3]),
+                             "sdLowS": 19, "sdSpanS": 18, "sdLength": 6, "sdLevel": 3, "sdStrike": 2]),
         make("Wooden chimes", ["sound": 4, "bloom": 4, "sdDensity": 3, "sdKind": 6, "sdNotes": 2,
                                "sdLowS": 33, "sdLength": 5, "sdLevel": 3]),
         make("Singing bowls", ["sound": 10, "bloom": 7, "release": 8, "chorus": 2, "sdDensity": 2, "sdKind": 8, "sdNotes": 0,
@@ -112,7 +112,7 @@ enum FactoryPresets {
         make("Ghost choir", ["sound": 2, "bloom": 8, "release": 9, "chorus": 5, "reverbSize": 3, "reverbAmt": 7,
                              "shimmer": 5, "echoAmt": 3, "tuning": 1]),
         make("Wind and chimes", ["sound": 6, "bloom": 7, "release": 8, "sdDensity": 3, "sdKind": 5, "sdNotes": 2,
-                                 "sdLowS": 19, "sdSpanS": 18, "sdLevel": 3, "reverbSize": 3, "reverbAmt": 6, "shimmer": 2,
+                                 "sdLowS": 19, "sdSpanS": 18, "sdLevel": 3, "sdStrike": 2, "reverbSize": 3, "reverbAmt": 6, "shimmer": 2,
                                  "tuning": 1])
     ]
 }

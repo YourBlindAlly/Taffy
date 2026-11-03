@@ -64,6 +64,7 @@ final class Conductor: ObservableObject {
     @Published var zHiss: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var zMetal: Int = 4 { didSet { applyAudioSettings(); save() } }
     @Published var sdLevel: Int = 3 { didSet { applyAudioSettings(); save() } }
+    @Published var sdStrike: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdAttack: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var sdFollow: Bool = false { didSet { applyAudioSettings(); save() } }
     @Published var sdIdle: Bool = false { didSet { applyAudioSettings(); save() } }
@@ -194,6 +195,7 @@ final class Conductor: ObservableObject {
         }
         sdIdle = number("sdIdle", 0, 0, 1) == 1
         sdAttack = number("sdAttack", 5, 0, 10)
+        sdStrike = number("sdStrike", 5, 0, 10)
         softness = number("softness", 8, 0, 10)
         if d.object(forKey: "softnessV2") == nil {
             softness = 8
@@ -273,6 +275,7 @@ final class Conductor: ObservableObject {
         d.set(sdLevel, forKey: "sdLevel")
         d.set(sdIdle ? 1 : 0, forKey: "sdIdle")
         d.set(sdAttack, forKey: "sdAttack")
+        d.set(sdStrike, forKey: "sdStrike")
         d.set(softness, forKey: "softness")
         d.set(reverbSize, forKey: "reverbSize")
         d.set(reverbAmt, forKey: "reverbAmt")
@@ -326,6 +329,7 @@ final class Conductor: ObservableObject {
                           length: 0.4 * pow(1.26, Double(sdLength)), bright: 0.3 + 0.14 * Double(sdBright),
                           level: Double(sdLevel) / 10.0, idle: sdIdle)
         synth.setStardustAttack(Double(sdAttack), follow: sdFollow)
+        synth.setStardustStrike(Double(sdStrike))
         synth.setStardustSpan(sdRange)
         updateStardustMask()
         synth.setChoirVowels(choirVowels)
@@ -920,7 +924,7 @@ final class Conductor: ObservableObject {
             "bassSound": bassSound, "bassLevel": bassLevel, "bassDecay": bassDecay, "pump": pump,
             "fmLevel": fmLevel, "fmRatio": fmRatio, "fmDepth": fmDepth, "sdDensity": sdDensity,
             "sdKind": sdKind, "sdNotes": sdNotes, "sdLowS": sdLow, "sdSpanS": sdRange, "sdLength": sdLength,
-            "sdBright": sdBright, "sdLevel": sdLevel, "sdAttack": sdAttack, "sdFollow": sdFollow ? 1 : 0,
+            "sdBright": sdBright, "sdLevel": sdLevel, "sdAttack": sdAttack, "sdStrike": sdStrike, "sdFollow": sdFollow ? 1 : 0,
             "softness": softness, "zBuzz": zBuzz, "zHiss": zHiss, "zMetal": zMetal,
             "reverbSize": reverbSize, "reverbAmt": reverbAmt, "echoAmt": echoAmt, "echoTime": echoTime,
             "echoFb": echoFb, "shimmer": shimmer, "tuning": tuning
@@ -965,6 +969,7 @@ final class Conductor: ObservableObject {
         if let x = pick("sdBright", 0, 10) { sdBright = x }
         if let x = pick("sdLevel", 0, 10) { sdLevel = x }
         if let x = pick("sdAttack", 0, 10) { sdAttack = x }
+        if let x = pick("sdStrike", 0, 10) { sdStrike = x }
         if let x = pick("softness", 0, 10) { softness = x }
         if let x = pick("reverbSize", 0, 3) { reverbSize = x }
         if let x = pick("reverbAmt", 0, 10) { reverbAmt = x }
@@ -1092,6 +1097,7 @@ final class Conductor: ObservableObject {
     func changeSDBright(_ d: Int) { sdBright = min(10, max(0, sdBright + d)) }
     func changeSDLevel(_ d: Int) { sdLevel = min(10, max(0, sdLevel + d)) }
     func toggleSDIdle(_ d: Int) { sdIdle.toggle() }
+    func changeSDStrike(_ d: Int) { sdStrike = min(10, max(0, sdStrike + d)) }
     func changeSDAttack(_ d: Int) { sdAttack = min(10, max(0, sdAttack + d)) }
     func toggleSDFollow(_ d: Int) { sdFollow.toggle() }
     func cycleReverbSize(_ d: Int) { reverbSize = ((reverbSize + d) % 4 + 4) % 4 }
