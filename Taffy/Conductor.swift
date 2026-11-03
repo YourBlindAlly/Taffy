@@ -117,6 +117,7 @@ final class Conductor: ObservableObject {
     private var curT = 0.0
     private var curFinger = CGPoint.zero
     private var lastBucket = 0
+    private let landmarkTick = UIImpactFeedbackGenerator(style: .heavy)
     private var lastBPM = 110
     private var undoSnapshot: SoundPreset?
     private let susTick = UIImpactFeedbackGenerator(style: .rigid)
@@ -445,6 +446,30 @@ final class Conductor: ObservableObject {
         return blended
     }
 
+    /// Chord journeys reaches eight rings in Wander and Free; every other style, and Locked, stops at four.
+    private var ringLimit: Int { return (pathStyle == .harmonic && mode != .locked) ? Harmony.journeyRings : Harmony.maxSteps }
+
+    /// Rings 1 to 4 are one unit apart as before; the outer rings of a long journey are packed closer so eight fit on a phone.
+    private func ringCoordinate(_ u: Double) -> Double {
+        if ringLimit == Harmony.maxSteps || u <= Double(Harmony.maxSteps) { return u }
+        return Double(Harmony.maxSteps) + (u - Double(Harmony.maxSteps)) / 0.45
+    }
+
+    /// True when the sounding chord is a root-position triad of the key (I, ii, iii, IV, V, vi or vii).
+    private func isKeyChord() -> Bool {
+        guard let low = lastPitches.min() else { return false }
+        var pcs = Set<Int>()
+        for p in lastPitches { pcs.insert(((p % 12) + 12) % 12) }
+        let bass = ((low % 12) + 12) % 12
+        for d in 0..<7 {
+            let a = (rootPc + Harmony.degreePitch(d, scale)) % 12
+            let b = (rootPc + Harmony.degreePitch(d + 2, scale)) % 12
+            let c = (rootPc + Harmony.degreePitch(d + 4, scale)) % 12
+            if pcs == Set([a, b, c]) && bass == a { return true }
+        }
+        return false
+    }
+
     private func offsets(step n: Int, t: Double, sector: Int) -> [Double] {
         if pathStyle == .voiceStepping {
             if mode == .free {
@@ -464,8 +489,8 @@ final class Conductor: ObservableObject {
         case .wander:
             return Harmony.apply(base: chromBase, steps: table[sector], count: n).map { Double($0) }
         case .free:
-            let tc = min(t, Double(Harmony.maxSteps))
-            let lo = min(Int(tc), Harmony.maxSteps - 1)
+            let tc = min(t, Double(ringLimit))
+            let lo = min(Int(tc), ringLimit - 1)
             let a = Harmony.apply(base: chromBase, steps: table[sector], count: lo)
             let b = Harmony.apply(base: chromBase, steps: table[sector], count: lo + 1)
             return Harmony.blend(a, b, tc - Double(lo))
@@ -579,7 +604,7 @@ final class Conductor: ObservableObject {
         curFinger = p
         let dx = Double(p.x - center.x)
         let dy = Double(p.y - center.y)
-        let t = hypot(dx, dy) / unit
+        let t = ringCoordinate(hypot(dx, dy) / unit)
         curT = t
 
         if t > 0.35 {
@@ -597,19 +622,23 @@ final class Conductor: ObservableObject {
         }
 
         let oldStep = curStep
-        while curStep < Harmony.maxSteps && t > Double(curStep) + 0.65 { curStep += 1 }
+        while curStep < ringLimit && t > Double(curStep) + 0.65 { curStep += 1 }
         while curStep > 0 && t < Double(curStep) - 0.65 { curStep -= 1 }
 
-        let bucket = min(Int(t), Harmony.maxSteps)
+        let bucket = min(Int(t), ringLimit)
         let changed = mode == .free ? bucket != lastBucket : curStep != oldStep
         lastBucket = bucket
-        if changed {
-            tick.impactOccurred(intensity: CGFloat(min(1.0, 0.45 + 0.15 * Double(bucket))))
-        }
 
         let tension = min(t, Double(Harmony.maxSteps)) / Double(Harmony.maxSteps)
         synth.setTension(tension)
         push(offsets: offsets(step: curStep, t: t, sector: curSector), jump: false)
+        if changed {
+            if pathStyle == .harmonic && mode != .free && isKeyChord() {
+                landmarkTick.impactOccurred()
+            } else {
+                tick.impactOccurred(intensity: CGFloat(min(1.0, 0.45 + 0.15 * Double(min(bucket, 4)))))
+            }
+        }
         viz = Viz(active: true, center: center, finger: p, sector: curSector, tension: tension)
     }
 
@@ -641,7 +670,7 @@ final class Conductor: ObservableObject {
             }
             return
         }
-        let n = mode == .free ? Int(min(curT, Double(Harmony.maxSteps)).rounded()) : curStep
+        let n = mode == .free ? Int(min(curT, Double(ringLimit)).rounded()) : curStep
         if n == 0 { return }
         switch mode {
         case .locked:
@@ -707,7 +736,7 @@ final class Conductor: ObservableObject {
 
     private func startDrift() {
         driftStart = Date()
-        driftT0 = min(curT, Double(Harmony.maxSteps))
+        driftT0 = min(curT, Double(ringLimit))
         driftSector = curSector
         driftFinger = curFinger
         let timer = Timer(timeInterval: 1.0 / 40.0, repeats: true) { [weak self] _ in
@@ -722,7 +751,7 @@ final class Conductor: ObservableObject {
         let p = min(1.0, Date().timeIntervalSince(driftStart) / seconds)
         let s = p * p * (3 - 2 * p)
         let tv = driftT0 * (1 - s)
-        let step = min(Harmony.maxSteps, Int((tv + 0.5).rounded(.down)))
+        let step = min(ringLimit, Int((tv + 0.5).rounded(.down)))
         let tension = min(tv, Double(Harmony.maxSteps)) / Double(Harmony.maxSteps)
         synth.setTension(tension)
         push(offsets: offsets(step: step, t: tv, sector: driftSector), jump: false)

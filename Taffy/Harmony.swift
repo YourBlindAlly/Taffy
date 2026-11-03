@@ -77,7 +77,7 @@ enum PitchNames {
     static let spoken = ["C", "C sharp", "D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A", "A sharp", "B"]
 }
 
-/// Every path is four steps. A step is [voice, delta]: that one voice moves by delta.
+/// Every locked path is four steps; the chromatic (major and minor) paths are eight. A step is [voice, delta]: that one voice moves by delta.
 /// Voices are 0 bass, 1 third, 2 fifth, 3 top (starts an octave above the bass).
 /// Chromatic tables (major, minor) move in semitones; the locked table moves in scale degrees.
 /// Sector order: 0 east (bright), 1 north-east (relative), 2 north-west (open),
@@ -85,21 +85,21 @@ enum PitchNames {
 /// tools/check_paths.py reads these tables, so keep each step in the plain [v, d] form.
 enum PathTables {
     static let major: [[[Int]]] = [
-        [[3, 2], [3, -3], [2, -1], [3, -2]],
-        [[2, 2], [0, -3], [1, 1], [0, -4]],
-        [[1, 1], [1, -3], [3, -2], [2, -2]],
-        [[1, -1], [2, -1], [3, -3], [3, -1]],
-        [[3, -2], [2, -1], [3, 3], [1, -1]],
-        [[0, -1], [3, -1], [0, -4], [3, 3]]
+        [[3, 2], [3, -3], [2, -1], [3, -2], [0, 2], [1, -3], [1, -4], [1, 2]],
+        [[2, 2], [0, -3], [1, 1], [0, -4], [3, 2], [0, -3], [1, -1], [3, 2]],
+        [[1, 1], [1, -3], [3, -2], [2, -2], [0, -3], [3, 1], [0, -2], [2, 2]],
+        [[1, -1], [2, -1], [3, -3], [3, -1], [3, 4], [2, 2], [0, -4], [2, -2]],
+        [[3, -2], [2, -1], [3, 3], [1, -1], [2, -1], [3, -3], [0, -2], [1, -1]],
+        [[0, -1], [3, -1], [0, -4], [1, -2], [2, -2], [3, 1], [2, 2], [3, -1]]
     ]
 
     static let minor: [[[Int]]] = [
-        [[1, 1], [3, 2], [3, -3], [2, -1]],
-        [[0, -2], [3, -2], [0, 5], [3, 2]],
-        [[1, 2], [1, -3], [3, -2], [2, -2]],
-        [[2, -1], [3, -3], [1, -1], [3, -1]],
-        [[3, -2], [2, -1], [1, -1], [3, 3]],
-        [[2, 1], [0, -4], [3, -2], [1, 1]]
+        [[1, 1], [3, 2], [3, -3], [2, -1], [0, -1], [2, 1], [1, -2], [0, -4]],
+        [[0, -2], [3, -2], [0, 5], [0, -1], [0, -4], [1, -1], [0, -3], [2, -2]],
+        [[1, 2], [1, -3], [3, -2], [2, -2], [0, -3], [0, -4], [1, -2], [3, -2]],
+        [[2, -1], [3, -3], [1, -1], [3, -1], [2, -1], [0, -2], [3, 2], [1, -2]],
+        [[3, -2], [2, -1], [1, -1], [3, 3], [0, -4], [1, 1], [2, 2], [3, -1]],
+        [[2, 1], [0, -4], [3, -2], [1, 1], [3, 2], [1, 1], [0, -3], [1, -2]]
     ]
 
     static let locked: [[[Int]]] = [
@@ -123,6 +123,8 @@ struct ChordInfo {
 
 enum Harmony {
     static let maxSteps = 4
+    /// Chord journeys in Wander and Free reaches this many rings; every other style stops at maxSteps.
+    static let journeyRings = 8
 
     static let majorHome = [0, 4, 7, 12]
     static let minorHome = [0, 3, 7, 12]

@@ -56,15 +56,15 @@ def name_chord(pitches):
 problems = 0
 
 
-def walk(label, tbl, home, to_pitch, root):
+def walk(label, tbl, home, to_pitch, root, rings=4):
     global problems
     print("\n== %s ==" % label)
     if len(tbl) != 6:
         print("  expected 6 sectors, found", len(tbl))
         problems += 1
     for s, steps in enumerate(tbl):
-        if len(steps) != 4:
-            print("  sector", s, "has", len(steps), "steps")
+        if len(steps) != rings:
+            print("  sector", s, "has", len(steps), "steps, expected", rings)
             problems += 1
         v = list(home)
         line = []
@@ -88,8 +88,8 @@ def degrees(scale):
     return f
 
 
-walk("major home (C)", table("major"), [0, 4, 7, 12], chrom, 48)
-walk("minor home (C)", table("minor"), [0, 3, 7, 12], chrom, 48)
+walk("major home (C)", table("major"), [0, 4, 7, 12], chrom, 48, 8)
+walk("minor home (C)", table("minor"), [0, 3, 7, 12], chrom, 48, 8)
 for sc in SCALES:
     walk("locked, %s on C" % sc, table("locked"), [0, 2, 4, 7], degrees(sc), 48)
 
