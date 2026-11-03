@@ -55,6 +55,8 @@ final class Synth {
     private let lp1 = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let lp2 = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let tm = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+    private let vGain = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+    private let vFade = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let tm2 = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let zh = UnsafeMutablePointer<Float>.allocate(capacity: 8)
     private let nbS = UnsafeMutablePointer<Float>.allocate(capacity: 4)
@@ -124,6 +126,9 @@ final class Synth {
         lp1.initialize(repeating: 0, count: 8)
         lp2.initialize(repeating: 0, count: 8)
         tm.initialize(repeating: 0, count: 8)
+        vGain.initialize(repeating: 1, count: 8)
+        vFade.initialize(repeating: 0, count: 8)
+        params[89] = 1
         tm2.initialize(repeating: 0, count: 8)
         zh.initialize(repeating: 0, count: 8)
         nbS.initialize(repeating: 0, count: 4)
@@ -347,6 +352,9 @@ final class Synth {
     /// 0 very soft striker (felt, rubber over wood) ... 5 as before ... 10 hard metal. Soft strikes leave the upper modes weak.
     func setStardustStrike(_ hardness: Double) { params[88] = Float(max(0, min(10, hardness))) }
 
+    /// true: a note change fades the voice out, jumps and fades back in (about 12 ms) instead of gliding.
+    func setSnap(_ on: Bool) { params[89] = on ? 1 : 0 }
+
     func setStardustMask(_ mask: Int) { params[80] = Float(mask) }
 
     func setBassNote(_ n: Double) { params[30] = Float(n) }
@@ -387,6 +395,7 @@ final class Synth {
         let params = self.params, target = self.target, cur = self.cur
         let lp1 = self.lp1, lp2 = self.lp2, fs = self.fs
         let tm = self.tm, tm2 = self.tm2, zh = self.zh, nbS = self.nbS
+        let vGain = self.vGain, vFade = self.vFade
         let ph1 = self.ph1, ph2 = self.ph2, ph3 = self.ph3, phx = self.phx
         let panL = self.panL, panR = self.panR
         let envState = self.envState, lfo = self.lfo, noise = self.noise
@@ -496,6 +505,9 @@ final class Synth {
             let sdFollow: Bool = params[82] > 0.5
             let sdSpan: Float = max(12, params[83])
             let sdStrike: Float = params[88]
+            let snapMode: Bool = params[89] > 0.5
+            let fadeOutStep: Float = 1 / (0.004 * srF)
+            let fadeInStep: Float = 1 / (0.008 * srF)
             let spreadNow: Float = isMono ? 0 : min(1, params[23] * 1.6)
             let slideCoef: Float = expf(-1 / (0.03 * srF))
             let sdAtkInc: Float = 1 / (0.003 * srF)
@@ -705,7 +717,27 @@ final class Synth {
                 octSmooth += (octEff - octSmooth) * 0.0015
                 let voiceCount: Int = octSmooth > 0.002 ? 8 : 4
                 for v in 0..<8 {
-                    cur[v] += (target[v] - cur[v]) * slew
+                    if snapMode {
+                        if vFade[v] < 0.5 && abs(target[v] - cur[v]) > 0.02 { vFade[v] = 1 }
+                        if vFade[v] > 0.5 && vFade[v] < 1.5 {
+                            vGain[v] -= fadeOutStep
+                            if vGain[v] <= 0 {
+                                vGain[v] = 0
+                                cur[v] = target[v]
+                                vFade[v] = 2
+                            }
+                        } else if vFade[v] >= 1.5 {
+                            vGain[v] += fadeInStep
+                            if vGain[v] >= 1 {
+                                vGain[v] = 1
+                                vFade[v] = 0
+                            }
+                        }
+                    } else {
+                        cur[v] += (target[v] - cur[v]) * slew
+                        vGain[v] = 1
+                        vFade[v] = 0
+                    }
                     if v >= voiceCount { continue }
                     var inclusion: Float = 1
                     if v >= 4 {
@@ -885,6 +917,7 @@ final class Synth {
                         let fmv: Float = sinf(twoPi * Float(phc[v]) + fmIdx * modS)
                         vOut += fmv * fmLevel * level * 0.5
                     }
+                    vOut *= vGain[v]
                     mixL += vOut * panL[v]
                     mixR += vOut * panR[v]
                 }

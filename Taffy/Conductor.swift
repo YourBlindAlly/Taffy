@@ -11,7 +11,8 @@ struct Viz {
 }
 
 final class Conductor: ObservableObject {
-    @Published var mode: HarmonyMode = .locked { didSet { resetHome(); save() } }
+    @Published var noteChange: Int = 0 { didSet { applyAudioSettings(); save() } }
+    @Published var mode: HarmonyMode = .locked { didSet { resetHome(); applyAudioSettings(); save() } }
     @Published var scale: ScaleMode = .ionian { didSet { resetHome(); save() } }
     @Published var rootPc: Int = 0 { didSet { refreshIdleChord(); save() } }
     @Published var behavior: Behavior = .spring { didSet { save() } }
@@ -177,6 +178,7 @@ final class Conductor: ObservableObject {
         pump = number("pump", 0, 0, 10)
         bassStay = number("bassStay", 0, 0, 1) == 1
         stepKind = number("stepKind", 0, 0, 1)
+        noteChange = number("noteChange", 0, 0, 1)
         pathStyle = PathStyle(rawValue: number("pathStyle", 0, 0, 2)) ?? .harmonic
         fmLevel = number("fmLevel", 0, 0, 10)
         fmRatio = number("fmRatio", 0, 0, 6)
@@ -262,6 +264,7 @@ final class Conductor: ObservableObject {
         d.set(bassStay ? 1 : 0, forKey: "bassStay")
         d.set(pathStyle.rawValue, forKey: "pathStyle")
         d.set(stepKind, forKey: "stepKind")
+        d.set(noteChange, forKey: "noteChange")
         d.set(fmLevel, forKey: "fmLevel")
         d.set(fmRatio, forKey: "fmRatio")
         d.set(fmDepth, forKey: "fmDepth")
@@ -306,6 +309,7 @@ final class Conductor: ObservableObject {
         synth.setSound(sound.rawValue)
         synth.setBloom(bloom == 0 ? 0 : 1.2 * pow(1.38, Double(bloom - 3)))
         synth.setSoftness(Double(softness))
+        synth.setSnap(noteChange == 0 && mode != .free)
         synth.setReverb(size: reverbSize, wet: Double(reverbAmt) * 8.0)
         synth.setEcho(wet: Double(echoAmt) * 6.0, time: 0.12 * pow(1.28, Double(echoTime)), feedback: Double(echoFb) * 10.0)
         synth.setShimmer(Double(shimmer) / 10.0)
@@ -358,6 +362,7 @@ final class Conductor: ObservableObject {
     // MARK: Home chord
 
     func resetHome() {
+        resetAccompanimentLeading()
         inversion = 0
         lockedBase = Harmony.lockedHome
         stepDegBase = Harmony.lockedHome
@@ -400,6 +405,46 @@ final class Conductor: ObservableObject {
         return semis
     }
 
+    // Accompaniment keeps track of what is sounding so each new chord is voiced close to the last one.
+    private var accSoundBass = 0
+    private var accSoundUpper: [Int] = [4, 7, 12]
+    private var accAnchorBass = 0
+    private var accAnchorUpper: [Int] = [4, 7, 12]
+    private var accAnchorSector = -1
+
+    private func resetAccompanimentLeading() {
+        accSoundBass = 0
+        accSoundUpper = Accompaniment.upperHome(scale)
+        accAnchorBass = 0
+        accAnchorUpper = accSoundUpper
+        accAnchorSector = -1
+    }
+
+    private func accompanimentOffsets(step n: Int, t: Double, sector: Int) -> [Double] {
+        let ref: Int = mode == .free ? Int(min(t, Double(Harmony.maxSteps))) : n
+        if ref == 0 || sector != accAnchorSector {
+            accAnchorBass = accSoundBass
+            accAnchorUpper = accSoundUpper
+            accAnchorSector = ref == 0 ? -1 : sector
+        }
+        var result: [Int] = []
+        var blended: [Double] = []
+        if mode == .free {
+            let tc = min(t, Double(Harmony.maxSteps))
+            let lo = min(Int(tc), Harmony.maxSteps - 1)
+            let a = Accompaniment.voicing(scale: scale, sector: sector, ring: lo, anchorBass: accAnchorBass, anchorUpper: accAnchorUpper)
+            let b = Accompaniment.voicing(scale: scale, sector: sector, ring: lo + 1, anchorBass: accAnchorBass, anchorUpper: accAnchorUpper)
+            blended = Harmony.blend(a, b, tc - Double(lo))
+            result = (tc - Double(lo)) < 0.5 ? a : b
+        } else {
+            result = Accompaniment.voicing(scale: scale, sector: sector, ring: n, anchorBass: accAnchorBass, anchorUpper: accAnchorUpper)
+            blended = result.map { Double($0) }
+        }
+        accSoundBass = result[0]
+        accSoundUpper = Array(result[1...3])
+        return blended
+    }
+
     private func offsets(step n: Int, t: Double, sector: Int) -> [Double] {
         if pathStyle == .voiceStepping {
             if mode == .free {
@@ -410,14 +455,7 @@ final class Conductor: ObservableObject {
             return stepVector(n, sector).map { Double($0) }
         }
         if pathStyle == .accompaniment {
-            if mode == .free {
-                let tc = min(t, Double(Harmony.maxSteps))
-                let lo = min(Int(tc), Harmony.maxSteps - 1)
-                let a = Accompaniment.voicing(scale: scale, sector: sector, ring: lo)
-                let b = Accompaniment.voicing(scale: scale, sector: sector, ring: lo + 1)
-                return Harmony.blend(a, b, tc - Double(lo))
-            }
-            return Accompaniment.voicing(scale: scale, sector: sector, ring: n).map { Double($0) }
+            return accompanimentOffsets(step: n, t: t, sector: sector)
         }
         switch mode {
         case .locked:
@@ -527,6 +565,7 @@ final class Conductor: ObservableObject {
         curT = 0
         lastBucket = 0
         tick.prepare()
+        resetAccompanimentLeading()
         synth.setGlide(mode == .free ? 0.02 : 0.05)
         synth.setTension(0)
         push(offsets: offsets(step: 0, t: 0, sector: 0), jump: true)
@@ -903,6 +942,8 @@ final class Conductor: ObservableObject {
         pathStyle = PathStyle(rawValue: ((pathStyle.rawValue + d) % all + all) % all) ?? .harmonic
     }
 
+    func toggleNoteChange(_ d: Int) { noteChange = noteChange == 0 ? 1 : 0 }
+    var noteChangeName: String { return noteChange == 0 ? "Clean, no sliding" : "Slide" }
     func toggleStepKind(_ d: Int) { stepKind = stepKind == 0 ? 1 : 0 }
     var stepKindName: String { return stepKind == 0 ? "Scale steps" : "Semitones" }
 

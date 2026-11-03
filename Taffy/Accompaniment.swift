@@ -44,11 +44,6 @@ enum Accompaniment {
         return [Harmony.degreePitch(2, scale), Harmony.degreePitch(4, scale), 12]
     }
 
-    private static func bassFor(_ rootPitch: Int) -> Int {
-        let p = pc(rootPitch)
-        return p > 6 ? p - 12 : p
-    }
-
     /// Root pitch and the three upper chord tones for a ring (octaves not yet chosen).
     private static func tones(_ t: Target, ring: Int, scale: ScaleMode) -> (root: Int, upper: [Int]) {
         if t.dominant {
@@ -86,13 +81,14 @@ enum Accompaniment {
         return out
     }
 
-    /// The octave placement of the three tones that moves the upper voices least.
-    private static func nearest(_ upper: [Int], _ prev: [Int], _ lo: Int, _ hi: Int) -> [Int] {
+    /// The octave placement of the three tones that moves the upper voices least, with the movement it costs.
+    private static func nearest(_ upper: [Int], _ prev: [Int], _ lo: Int, _ hi: Int) -> (voices: [Int], cost: Int) {
         let c0 = choices(upper[0], lo, hi)
         let c1 = choices(upper[1], lo, hi)
         let c2 = choices(upper[2], lo, hi)
         var best: [Int] = prev
-        var bestCost = Int.max
+        var bestScore = Int.max
+        var bestCost = 1000
         for a in c0 {
             for b in c1 {
                 for c in c2 {
@@ -100,30 +96,49 @@ enum Accompaniment {
                     let s = [a, b, c].sorted()
                     var cost = 0
                     for i in 0..<3 { cost += abs(s[i] - prev[i]) }
-                    cost = cost * 10 + (s[2] - s[0])
-                    if cost < bestCost {
-                        bestCost = cost
+                    let score = cost * 10 + (s[2] - s[0])
+                    if score < bestScore {
+                        bestScore = score
                         best = s
+                        bestCost = cost
                     }
                 }
             }
         }
-        return best
+        return (best, bestCost)
     }
 
     /// Four offsets in semitones above the tonic: bass, then three upper voices ascending.
-    static func voicing(scale: ScaleMode, sector: Int, ring: Int) -> [Int] {
-        var result = [0] + upperHome(scale)
-        guard ring > 0, let tg = target(sector: sector, minorLike: scale.tonicIsMinor) else { return result }
-        var prev = upperHome(scale)
-        for r in 1...min(ring, 4) {
-            let t = tones(tg, ring: r, scale: scale)
-            let bass = bassFor(t.root)
-            let lo = bass + 2
-            let hi = lo + 16
-            prev = nearest(t.upper, prev, lo, hi)
-            result = [bass] + prev
+    /// The chord is voiced as close as possible to the one that is sounding now (anchorBass, anchorUpper),
+    /// and the bass octave is chosen together with the upper voices, so the upper notes barely move.
+    static func voicing(scale: ScaleMode, sector: Int, ring: Int, anchorBass: Int, anchorUpper: [Int]) -> [Int] {
+        var steps: [(Target, Int)] = []
+        if ring > 0, let tg = target(sector: sector, minorLike: scale.tonicIsMinor) {
+            for r in 1...min(ring, 4) { steps.append((tg, r)) }
+        } else {
+            steps.append((Target(degree: 0, dominant: false), 1))
         }
-        return result
+        var bassPrev = anchorBass
+        var prev = anchorUpper
+        for step in steps {
+            let t = tones(step.0, ring: step.1, scale: scale)
+            let p = pc(t.root)
+            var bestTotal = Double.greatestFiniteMagnitude
+            var bestBass = bassPrev
+            var bestUpper = prev
+            for b in [p - 12, p, p + 12] {
+                if b < -10 || b > 8 { continue }
+                let got = nearest(t.upper, prev, b + 3, b + 22)
+                let total = Double(got.cost) + 0.6 * Double(abs(b - bassPrev))
+                if total < bestTotal {
+                    bestTotal = total
+                    bestBass = b
+                    bestUpper = got.voices
+                }
+            }
+            bassPrev = bestBass
+            prev = bestUpper
+        }
+        return [bassPrev] + prev
     }
 }
