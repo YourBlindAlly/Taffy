@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import os
 
 @inline(__always)
 private func polyBlepSaw(_ phase: Double, _ dt: Double) -> Double {
@@ -103,6 +104,10 @@ final class Synth {
     private let txSlot = UnsafeMutablePointer<Float>.allocate(capacity: 64)
     // surface bank coefficients, four resonances of four floats: c1, c2, input gain, spare
     private let txSurf = UnsafeMutablePointer<Float>.allocate(capacity: 16)
+    // MIDI out queue filled from the audio thread: four Int32 per event (part 1 bass or 2 chime, channel, note, velocity)
+    private let midiQ = UnsafeMutablePointer<Int32>.allocate(capacity: 512)
+    private let midiN = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
+    private let midiLock = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
 
     init() {
         params.initialize(repeating: 0, count: 128)
@@ -189,6 +194,9 @@ final class Synth {
         txD.initialize(repeating: 0, count: 8)
         txSlot.initialize(repeating: 0, count: 64)
         txSurf.initialize(repeating: 0, count: 16)
+        midiQ.initialize(repeating: 0, count: 512)
+        midiN.initialize(repeating: 0, count: 1)
+        midiLock.initialize(to: os_unfair_lock())
         params[108] = 2800
         params[106] = 9
         // each row: five partial ratios, five partial amplitudes, five ring times in seconds.
@@ -320,6 +328,30 @@ final class Synth {
     }
 
     func setGate(_ on: Bool) { params[0] = on ? 1 : 0 }
+
+    /// Where each part plays: 0 is the built-in sound, 1 to 16 sends MIDI on that channel and mutes the built-in part.
+    func setMidiTargets(chords: Int, bass: Int, chimes: Int) {
+        params[115] = Float(chords)
+        params[116] = Float(bass)
+        params[117] = Float(chimes)
+    }
+
+    /// Hands queued bass and chime notes to the MIDI sender.
+    func drainMidi(_ handler: (Int, Int, Int, Int) -> Void) {
+        os_unfair_lock_lock(midiLock)
+        let n = Int(midiN[0])
+        var copy: [Int32] = []
+        if n > 0 {
+            copy = Array(UnsafeBufferPointer(start: midiQ, count: n * 4))
+            midiN[0] = 0
+        }
+        os_unfair_lock_unlock(midiLock)
+        var i = 0
+        while i + 3 < copy.count {
+            handler(Int(copy[i]), Int(copy[i + 1]), Int(copy[i + 2]), Int(copy[i + 3]))
+            i += 4
+        }
+    }
     func setTension(_ t: Double) { params[1] = Float(max(0, min(1, t))) }
     func setBrightness(_ b: Double) { params[2] = Float(max(0, min(1, b))) }
     func setMaster(_ m: Double) { params[3] = Float(max(0, min(1.5, m))) }
@@ -442,6 +474,7 @@ final class Synth {
         let pKind = self.pKind, pPh = self.pPh, pPInc = self.pPInc, pPA = self.pPA, pPD = self.pPD
         let modalTable = self.modalTable
         let txF = self.txF, txD = self.txD, txSlot = self.txSlot, txSurf = self.txSurf
+        let midiQ = self.midiQ, midiN = self.midiN, midiLock = self.midiLock
         let srF: Float = Float(sr)
         let twoPi: Float = 2 * Float.pi
 
@@ -534,6 +567,12 @@ final class Synth {
             let sdBright: Float = params[77]
             let sdLevel: Float = params[78]
             let sdIdle: Bool = params[79] > 0.5
+            let midiChordCh: Int = Int(params[115])
+            let midiBassCh: Int = Int(params[116])
+            let midiChimeCh: Int = Int(params[117])
+            let chordInt: Float = midiChordCh == 0 ? 1 : 0
+            let bassInt: Float = midiBassCh == 0 ? 1 : 0
+            let chimeInt: Float = midiChimeCh == 0 ? 1 : 0
             let sdMask: Int = Int(params[80])
             let sdAttack: Float = params[81]
             let sdFollow: Bool = params[82] > 0.5
@@ -1086,6 +1125,17 @@ final class Synth {
                 if fire {
                     pitchB = params[30]
                     dEnv = params[27]
+                    if midiBassCh > 0 && os_unfair_lock_trylock(midiLock) {
+                        let n = Int(midiN[0])
+                        if n < 128 {
+                            midiQ[n * 4] = 1
+                            midiQ[n * 4 + 1] = Int32(midiBassCh)
+                            midiQ[n * 4 + 2] = Int32(max(0, min(127, Int(pitchB.rounded()))))
+                            midiQ[n * 4 + 3] = Int32(40 + Int(dEnv * 80))
+                            midiN[0] = Int32(n + 1)
+                        }
+                        os_unfair_lock_unlock(midiLock)
+                    }
                     fEnvB = 1
                     pumpEnv = 1
                 }
@@ -1126,7 +1176,7 @@ final class Synth {
                     let ba: Float = 1 - expf(-twoPi * min(bCut, 0.45 * srF) / srF)
                     bl1 += ba * (bx - bl1)
                     bl2 += ba * (bl1 - bl2)
-                    bassS = bl2 * atkPos * bassLevel * 0.7
+                    bassS = bl2 * atkPos * bassLevel * 0.7 * bassInt
                 }
 
 
@@ -1152,6 +1202,17 @@ final class Synth {
                                 note = cand
                                 break
                             }
+                        }
+                        if midiChimeCh > 0 && os_unfair_lock_trylock(midiLock) {
+                            let n = Int(midiN[0])
+                            if n < 128 {
+                                midiQ[n * 4] = 2
+                                midiQ[n * 4 + 1] = Int32(midiChimeCh)
+                                midiQ[n * 4 + 2] = Int32(max(0, min(127, note)))
+                                midiQ[n * 4 + 3] = Int32(45 + Int(rand01() * 55))
+                                midiN[0] = Int32(n + 1)
+                            }
+                            os_unfair_lock_unlock(midiLock)
                         }
                         let nf: Double = Double(440 * exp2f(Float(note - 69) / 12))
                         var ratio: Float = 3.5
@@ -1268,7 +1329,7 @@ final class Synth {
                     }
                 }
                 let sdGate: Float = sdIdle ? 1 : min(1, env * 3)
-                let sdScale: Float = sdLevel * master * sdGate * 0.7
+                let sdScale: Float = sdLevel * master * sdGate * 0.7 * chimeInt
 
                 var texL: Float = 0
                 var texR: Float = 0
@@ -1394,8 +1455,8 @@ final class Synth {
                 let texScale: Float = txLevel * master * txGate * 0.8
 
                 let burstS: Float = 0
-                outL[i] = left + bassS + spL * sdScale + texL * texScale + burstS
-                outR[i] = right + bassS + spR * sdScale + texR * texScale + burstS
+                outL[i] = left * chordInt + bassS + spL * sdScale + texL * texScale + burstS
+                outR[i] = right * chordInt + bassS + spR * sdScale + texR * texScale + burstS
                 w = (w + 1) & mask
             }
             bassF[0] = atkPos

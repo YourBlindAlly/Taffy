@@ -212,6 +212,21 @@ struct SettingsRows: View {
     }
 }
 
+struct SettingsRowsMidi: View {
+    @EnvironmentObject var conductor: Conductor
+
+    var body: some View {
+        Section("MIDI out") {
+            AdjustableRow(title: "Chords play on", value: Conductor.midiTargetName(conductor.midiChords),
+                          onIncrement: { conductor.changeMidiChords(1) }, onDecrement: { conductor.changeMidiChords(-1) })
+            AdjustableRow(title: "Bass plays on", value: Conductor.midiTargetName(conductor.midiBass),
+                          onIncrement: { conductor.changeMidiBass(1) }, onDecrement: { conductor.changeMidiBass(-1) })
+            AdjustableRow(title: "Chimes play on", value: Conductor.midiTargetName(conductor.midiChimes),
+                          onIncrement: { conductor.changeMidiChimes(1) }, onDecrement: { conductor.changeMidiChimes(-1) })
+        }
+    }
+}
+
 struct SettingsRowsTexture: View {
     @EnvironmentObject var conductor: Conductor
 
@@ -292,6 +307,7 @@ struct StartView: View {
                 }
                 SettingsRows()
                 SettingsRowsTexture()
+                SettingsRowsMidi()
                 SettingsRowsMore()
             }
             .navigationTitle("Taffy")
@@ -310,6 +326,7 @@ struct SettingsSheet: View {
             Form {
                 SettingsRows()
                 SettingsRowsTexture()
+                SettingsRowsMidi()
                 SettingsRowsMore()
                 Section {
                     Button("Back to the start screen") { onLeave() }

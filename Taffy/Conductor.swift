@@ -38,6 +38,9 @@ final class Conductor: ObservableObject {
     @Published var auditionPress = 0
     @Published var bassSound: Int = 0 { didSet { applyAudioSettings(); save() } }
     @Published var bassLevel: Int = 4 { didSet { applyAudioSettings(); save() } }
+    @Published var midiChords: Int = 0 { didSet { applyMidi(); save() } }
+    @Published var midiBass: Int = 0 { didSet { applyMidi(); save() } }
+    @Published var midiChimes: Int = 0 { didSet { applyMidi(); save() } }
     @Published var bassOctave: Int = 1 { didSet { save() } }
     @Published var bassDecay: Int = 5 { didSet { applyAudioSettings(); save() } }
     @Published var pump: Int = 0 { didSet { applyAudioSettings(); save() } }
@@ -110,6 +113,8 @@ final class Conductor: ObservableObject {
     var onShowSettings: (() -> Void)?
 
     private let synth = Synth()
+    private lazy var midi = MidiOut(synth: synth)
+    private var gateOn = false
     private let speaker = AVSpeechSynthesizer()
     private let tick = UIImpactFeedbackGenerator(style: .rigid)
 
@@ -186,6 +191,9 @@ final class Conductor: ObservableObject {
         bassSound = number("bassSound", 0, 0, 2)
         bassLevel = number("bassLevel", 4, 0, 10)
         bassOctave = number("bassOctave", 1, 0, 2)
+        midiChords = number("midiChords", 0, 0, 16)
+        midiBass = number("midiBass", 0, 0, 16)
+        midiChimes = number("midiChimes", 0, 0, 16)
         bassDecay = number("bassDecay", 5, 1, 10)
         pump = number("pump", 0, 0, 10)
         bassStay = number("bassStay", 0, 0, 1) == 1
@@ -282,6 +290,9 @@ final class Conductor: ObservableObject {
         d.set(bassSound, forKey: "bassSound")
         d.set(bassLevel, forKey: "bassLevel")
         d.set(bassOctave, forKey: "bassOctave")
+        d.set(midiChords, forKey: "midiChords")
+        d.set(midiBass, forKey: "midiBass")
+        d.set(midiChimes, forKey: "midiChimes")
         d.set(bassDecay, forKey: "bassDecay")
         d.set(pump, forKey: "pump")
         d.set(bassStay ? 1 : 0, forKey: "bassStay")
@@ -372,6 +383,8 @@ final class Conductor: ObservableObject {
                          vary: Double(txVary) / 10.0, size: 1200 * pow(5.5, Double(10 - txSize) / 10.0),
                          hiss: Double(txHiss) / 10.0 * 5, body: Double(txBody) / 10.0,
                          surface: txSurface, level: Double(txLevel) / 10.0, idle: txIdle, pegs: Double(txPegs))
+        synth.setMidiTargets(chords: midiChords, bass: midiBass, chimes: midiChimes)
+        midi.setRunning(midiChords > 0 || midiBass > 0 || midiChimes > 0)
         synth.setStardustStrike(Double(sdStrike))
         synth.setStardustSpan(sdRange)
         updateStardustMask()
@@ -394,7 +407,7 @@ final class Conductor: ObservableObject {
         if pulseFromTap { setPulseBPM(0) }
         stopDrift()
         active = false
-        synth.setGate(false)
+        gate(false)
         viz = Viz()
     }
 
@@ -416,6 +429,28 @@ final class Conductor: ObservableObject {
     private var rootMidi: Double {
         Double(rootPc <= 6 ? 48 + rootPc : 36 + rootPc)
     }
+
+    private func gate(_ on: Bool) {
+        synth.setGate(on)
+        gateOn = on
+        updateMidiChord()
+    }
+
+    private func updateMidiChord() {
+        let sounding: Bool = gateOn && midiChords > 0
+        midi.setChord(channel: midiChords, notes: sounding ? Set(lastPitches) : [])
+    }
+
+    private func applyMidi() {
+        synth.setMidiTargets(chords: midiChords, bass: midiBass, chimes: midiChimes)
+        midi.setRunning(midiChords > 0 || midiBass > 0 || midiChimes > 0)
+        updateMidiChord()
+    }
+
+    static func midiTargetName(_ n: Int) -> String { return n == 0 ? "Internal sound" : "MIDI channel \(n)" }
+    func changeMidiChords(_ d: Int) { midiChords = ((midiChords + d) % 17 + 17) % 17 }
+    func changeMidiBass(_ d: Int) { midiBass = ((midiBass + d) % 17 + 17) % 17 }
+    func changeMidiChimes(_ d: Int) { midiChimes = ((midiChimes + d) % 17 + 17) % 17 }
 
     private func refreshIdleChord() {
         if !active && driftTimer == nil {
@@ -608,6 +643,7 @@ final class Conductor: ObservableObject {
         synth.setNotes(tuned, jump: jump)
         lastPitches = v.map { Int((rootMidi + $0).rounded()) }
         updateStardustMask()
+        updateMidiChord()
         let lowest: Double = tuned.min() ?? rootMidi
         synth.setBassNote(lowest - Double(bassOctave) * 12)
     }
@@ -644,7 +680,7 @@ final class Conductor: ObservableObject {
         synth.setGlide(mode == .free ? 0.02 : 0.05)
         synth.setTension(0)
         push(offsets: offsets(step: 0, t: 0, sector: 0), jump: true)
-        synth.setGate(true)
+        gate(true)
         viz = Viz(active: true, center: p, finger: p, sector: 0, tension: 0)
     }
 
@@ -701,7 +737,7 @@ final class Conductor: ObservableObject {
             startDrift()
             return
         }
-        synth.setGate(false)
+        gate(false)
         if behavior == .latch { commit() }
         viz = Viz()
         refreshIdleChord()
@@ -811,7 +847,7 @@ final class Conductor: ObservableObject {
         viz = Viz(active: true, center: center, finger: finger, sector: driftSector, tension: tension)
         if p >= 1 {
             stopDrift()
-            synth.setGate(false)
+            gate(false)
             if pulseFromTap && !bassStay { setPulseBPM(0) }
             viz = Viz()
             refreshIdleChord()
@@ -905,9 +941,9 @@ final class Conductor: ObservableObject {
             synth.setTension(Double(auditionStretch) / 10.0)
             synth.setPress(Double(auditionPress) / 10.0)
             push(offsets: offsets(step: 0, t: 0, sector: 0), jump: true)
-            synth.setGate(true)
+            gate(true)
         } else {
-            synth.setGate(false)
+            gate(false)
             synth.setTension(0)
             synth.setPress(0)
         }

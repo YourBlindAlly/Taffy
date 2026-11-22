@@ -1,3 +1,3 @@
 enum BuildInfo {
-    static let stamp = "2026-11-03 UTC, rain stick surfaces and pebble pegs"
+    static let stamp = "2026-11-03 UTC, MIDI out"
 }
