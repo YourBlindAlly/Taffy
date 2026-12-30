@@ -1,5 +1,7 @@
 # Taffy
 
+Shared standards: before any interface or build work, read the guides in the App Standards folder (inside the claude code folder): App Style Guide.md, VoiceOver App Design Guide.md and Bucket Build Pipeline Guide.md. Those are the master copies. Where this file disagrees with them, ask Rusty before choosing.
+
 Elastic-circle chord instrument for iPhone (SwiftUI, iOS 17). Rusty is blind: the sound and haptics carry the information; the circle is for sighted listeners.
 
 ## Status (2026-10-24)
